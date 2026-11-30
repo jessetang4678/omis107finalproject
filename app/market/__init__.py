@@ -13,6 +13,8 @@ admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 from app.market import admin, marketplace, seller, settings  # noqa: E402,F401
 from app.market.models import ModAction, ModerationAction, active_ban  # noqa: E402
 
+from app.market import ai_search  # noqa: E402,F401  (AI search page and its table)
+
 # Pages a banned user is still allowed to load on their way out.
 BAN_EXEMPT_ENDPOINTS = {"static", "auth.login", "auth.signup", "auth.logout"}
 

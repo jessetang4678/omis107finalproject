@@ -94,6 +94,18 @@ class MarketFilterForm(FlaskForm):
     )
 
 
+class AISearchForm(FlaskForm):
+    query = TextAreaField(
+        "Describe what you're looking for",
+        filters=[_strip],
+        validators=[
+            DataRequired(message="Describe the item you want."),
+            Length(min=3, max=300, message="Keep it between 3 and 300 characters."),
+        ],
+    )
+    submit = SubmitField("Search with AI")
+
+
 # ---------- Messages, reviews, reports ----------
 
 class MessageForm(FlaskForm):

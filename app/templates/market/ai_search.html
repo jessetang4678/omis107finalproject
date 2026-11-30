@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, shipping %}
+{% block title %}AI search · Marketplace{% endblock %}
+{% block main_class %}content content-wide{% endblock %}
+{% block content %}
+<div class="ai-search">
+  <form method="post" class="card" aria-label="AI search">
+    <h1><span class="ai-icon" aria-hidden="true">✨</span> AI search</h1>
+    <p class="muted">Describe the item in your own words: what it is, features you want, your budget, and where you are. AI picks up to 3 listings that match best.</p>
+    {{ form.hidden_tag() }}
+    <div class="field">
+      {{ form.query.label }}
+      {{ form.query(class="input" + (" input-error" if form.query.errors else ""), rows=3, maxlength=300,
+                    placeholder="e.g. a road bike under $300 near San Jose, ideally with disc brakes") }}
+      {% for e in form.query.errors %}<small class="error">{{ e }}</small>{% endfor %}
+    </div>
+    <div class="ai-actions">
+      {{ form.submit(class="button button-auto") }}
+      <span class="muted">{{ searches_left }} AI search{{ "" if searches_left == 1 else "es" }} left this hour</span>
+    </div>
+    <a class="clear-link" href="{{ url_for('market.index') }}">Back to regular search</a>
+  </form>
+
+  {% if error %}
+    <div class="flash flash-error" role="alert">{{ error }}</div>
+  {% elif searched %}
+    <section aria-label="AI search results">
+      {% if results %}
+        <p class="result-count">Best match{{ "" if results|length == 1 else "es" }} for “{{ form.query.data }}”</p>
+        <ol class="ai-results">
+          {% for listing, reason in results %}
+            <li class="listing-card ai-result">
+              <a href="{{ url_for('market.listing_detail', listing_id=listing.id) }}">
+                <img src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="" loading="lazy">
+                <span class="listing-price">{{ money(listing.price) }}</span>
+                <span class="listing-title">{{ listing.title }}</span>
+                <span class="listing-meta">{{ listing.location }} · {{ shipping(listing) }}</span>
+                <span class="ai-reason"><span aria-hidden="true">✨</span> {{ reason }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ol>
+        <p class="muted ai-note">Matches are suggested by AI and may not be perfect. Check the listing details before contacting a seller.</p>
+      {% else %}
+        <div class="card empty">
+          <p>No listings match that closely right now. Try describing it differently, or <a href="{{ url_for('market.index') }}">browse all listings</a>.</p>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -5,6 +5,7 @@
 {% block content %}
 <div class="market-layout">
   <form method="get" class="card filters" aria-label="Search and filter listings">
+    <a class="ai-link" href="{{ url_for('market.ai_search') }}"><span aria-hidden="true">✨</span> Try AI search</a>
     <div class="field">{{ form.q.label }}{{ form.q(class="input", placeholder="Search titles and descriptions") }}</div>
     <div class="field">{{ form.category.label }}{{ form.category(class="input") }}</div>
     <div class="field-row">
