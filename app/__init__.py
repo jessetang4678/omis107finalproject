@@ -2,6 +2,7 @@ import os
 
 from flask import Flask
 from flask_login import LoginManager
+from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf import CSRFProtect
 
@@ -10,6 +11,7 @@ from config import Config
 db = SQLAlchemy()
 login_manager = LoginManager()
 csrf = CSRFProtect()
+migrate = Migrate()
 
 login_manager.login_view = "auth.login"
 login_manager.login_message = "Please log in to access that page."
@@ -22,6 +24,7 @@ def create_app(config_class=Config):
     os.makedirs(app.instance_path, exist_ok=True)
 
     db.init_app(app)
+    migrate.init_app(app, db)
     login_manager.init_app(app)
     csrf.init_app(app)
 
@@ -35,9 +38,8 @@ def create_app(config_class=Config):
 
     register_market(app)
 
-    with app.app_context():
-        from app import models  # noqa: F401  (registers models with SQLAlchemy)
-
-        db.create_all()
+    # Registers the models with SQLAlchemy. Tables are created and changed by
+    # migrations (flask db upgrade), not at startup.
+    from app import models  # noqa: F401
 
     return app
