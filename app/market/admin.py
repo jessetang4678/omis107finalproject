@@ -47,6 +47,9 @@ def _apply_action(target, action, reason, ban_days=None, report=None):
 
 
 def _remove_listing(listing, reason):
+    from app.market.orders import cancel_open_orders_for_listing
+
+    cancel_open_orders_for_listing(listing, current_user.id)
     listing.status = ListingStatus.REMOVED
     listing.removed_reason = reason
 
