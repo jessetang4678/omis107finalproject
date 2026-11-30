@@ -121,3 +121,20 @@ a:focus-visible, button:focus-visible, .input:focus-visible { outline: 2px solid
   .filters { position: static; }
 }
 .two-col > *, .listing-detail > * { margin-top: 0 !important; }
+
+/* AI search */
+.muted { color: #656d76; }
+.ai-search { max-width: 760px; margin: 0 auto; }
+.ai-search .card h1 { display: flex; align-items: center; gap: 0.4rem; }
+.ai-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.ai-results { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.ai-result a { display: grid; grid-template-columns: 160px 1fr; grid-template-rows: auto auto auto 1fr; column-gap: 1rem; padding: 0; }
+.ai-result img { grid-row: 1 / span 4; height: 100%; aspect-ratio: 4 / 3; margin: 0; }
+.ai-result .listing-price { padding-top: 0.75rem; }
+.ai-reason { padding: 0.25rem 0.75rem 0.75rem; font-size: 0.9rem; color: #1f5ad1; }
+.ai-note { font-size: 0.85rem; margin-top: 0.75rem; }
+.ai-link { display: block; text-align: center; margin-bottom: 1rem; font-weight: 600; }
+@media (max-width: 560px) {
+  .ai-result a { grid-template-columns: 1fr; }
+  .ai-result img { grid-row: auto; }
+}

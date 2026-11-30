@@ -31,6 +31,11 @@ class Config:
     # Neon closes idle connections; check each one before use.
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
+    # AI search. The API key is read from ANTHROPIC_API_KEY by the anthropic library.
+    AI_MODEL = "claude-opus-5-5"
+    AI_SEARCHES_PER_HOUR = 10
+    AI_SEARCH_MAX_CANDIDATES = 100
+
 
 class TestConfig(Config):
     TESTING = True
