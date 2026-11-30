@@ -33,25 +33,13 @@
 {% endif %}
 
 <h2>Reviews</h2>
-{% if review_form %}
-  <section class="card stack review-form">
-    <h3>{{ "Edit your review" if my_review else "Review this seller" }}</h3>
-    <form method="post" action="{{ url_for('market.save_review', seller_id=seller.id) }}" novalidate>
-      {{ review_form.hidden_tag() }}
-      {{ field(review_form.rating) }}
-      {{ field(review_form.body) }}
-      {{ review_form.submit(class="button button-auto", value="Update review" if my_review else "Post review") }}
-    </form>
-  </section>
-{% elif review_blocked_reason %}
-  <p class="hint">{{ review_blocked_reason }}</p>
-{% endif %}
+<p class="hint">Buyers can review a seller after a completed order.</p>
 
 {% if reviews %}
   <ul class="review-list">
     {% for review in reviews %}
       <li class="card review{% if review.status == 'removed' %} is-removed{% endif %}">
-        <p>{{ stars(review.rating) }} <strong>{{ review.buyer.display_name }}</strong> <span class="hint">{{ when(review.created_at) }}</span>
+        <p>{{ stars(review.rating) }} <strong>{{ review.buyer.display_name }}</strong> <span class="hint">{{ when(review.created_at) }}{% if review.order %} · bought {{ review.order.listing.title }}{% endif %}</span>
           {% if review.status == 'removed' %}<span class="badge badge-removed">Removed</span>{% endif %}</p>
         <p>{{ review.body }}</p>
         <div class="actions">

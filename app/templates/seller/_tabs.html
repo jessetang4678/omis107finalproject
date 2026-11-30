@@ -1,0 +1,4 @@
+<nav class="subnav" aria-label="Seller portal">
+  <a href="{{ url_for('seller.index') }}"{% if request.endpoint == 'seller.index' %} aria-current="page"{% endif %}>Listings</a>
+  <a href="{{ url_for('seller.sales') }}"{% if request.endpoint == 'seller.sales' %} aria-current="page"{% endif %}>Sales</a>
+</nav>

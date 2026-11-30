@@ -7,6 +7,7 @@
   <h1 class="page-title">Your listings</h1>
   <a class="button button-auto" href="{{ url_for('seller.new_listing') }}">Create listing</a>
 </div>
+{% include "seller/_tabs.html" %}
 {% if listings %}
   <div class="table-wrap">
     <table class="table">
@@ -21,9 +22,10 @@
             <td class="row-actions">
               {% if listing.status == 'removed' %}
                 <span class="hint">Removed by a moderator</span>
+              {% elif listing.status in ('pending', 'sold') %}
+                <a href="{{ url_for('seller.sales') }}">See order</a>
               {% else %}
                 <a href="{{ url_for('seller.edit_listing', listing_id=listing.id) }}">Edit</a>
-                {{ post_button(url_for('seller.toggle_sold', listing_id=listing.id), "Mark active" if listing.status == 'sold' else "Mark sold") }}
                 {{ post_button(url_for('seller.delete_listing', listing_id=listing.id), "Delete", "link-button danger", confirm="Delete this listing? This can't be undone.") }}
               {% endif %}
             </td>
