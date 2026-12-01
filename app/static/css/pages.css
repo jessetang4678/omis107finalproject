@@ -75,6 +75,8 @@ select.input { background: #fff; }
 .photo-thumbs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .photo-thumbs img { width: 88px; height: 88px; object-fit: cover; border-radius: 6px; display: block; background: #eaeef2; }
 .photo-thumbs label { display: block; font-size: 0.85rem; margin-top: 0.25rem; }
+.message-photo { display: block; max-width: 220px; max-height: 220px; margin-top: 0.5rem; border-radius: 6px; object-fit: cover; }
+
 .gallery a[data-gallery-photo] { display: block; cursor: zoom-in; }
 
 /* Photo viewer (listing page). The dialog fills the screen; clicking its empty

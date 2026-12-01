@@ -121,6 +121,10 @@ Every rule below is checked on the server, not just hidden in the page.
 - The photo bucket is private. Photos are only served through the app, which
   applies the listing's visibility rules first, so a removed listing's photos
   stay hidden too.
+- A message can carry one photo (for example, "the item arrived damaged"). Only
+  the buyer and seller in that conversation, plus admins, can open it.
+- A report can carry up to 3 evidence photos. Only admins can open them; not
+  even the reporter can view them afterwards.
 - Moderation notes are only ever shown to admins.
 - Five wrong passwords for one username within 15 minutes lock that username
   for the rest of the window.
@@ -171,6 +175,7 @@ app/market/
   ai_search.py          AI search page, candidate listings, hourly limit
   ai_models.py          AI search log (also the hourly limit)
   seller.py             seller portal: create / edit / delete listings
+  uploads.py            shared photo checks, uploads, and serving (listings, messages, reports)
   admin.py              admin portal: reports, user moderation, notes
   settings.py           display name and password
 app/templates/          Jinja templates
@@ -212,7 +217,8 @@ tests/                  pytest suite
 | `users` | Username (unique, case-insensitive), display name, password hash, role | The user |
 | `listings` | Item details, status (active / pending / sold / removed). Older listings may still hold their photo here until moved | The seller |
 | `listing_photos` | Each photo's name in the bucket, type, and order (first = cover) | The seller |
-| `messages` | One message; a conversation is a listing plus a buyer | Buyer and seller of that conversation |
+| `report_photos` | Evidence photos attached to a report (name in the bucket, type, order) | The reporter; seen only by admins |
+| `messages` | One message, with an optional photo (its name in the bucket); a conversation is a listing plus a buyer | Buyer and seller of that conversation |
 | `reviews` | Rating and text, one per completed order, status (active / removed) | The buyer who wrote it |
 | `reports` | Reporter, reported user, optional listing or review, reason, status | The reporter; handled by admins |
 | `moderation_actions` | Warnings, bans, unbans, with expiry and admin | Admins |
@@ -329,6 +335,7 @@ accounts:
 | Access control | Every page requires login; seller portal is seller-only; admin portal is admin-only; buyers can't create listings |
 | Listings | Create and browse; invalid input rejected; search and filters; sold listings hidden; a seller can't edit another seller's listing |
 | Photos | Up to 5 photos stored in order; over 5 or one fake image rejects the upload; a failed upload leaves nothing behind; edit adds and removes photos but can't remove the last; can't remove another listing's photo; deleting a listing deletes its photos; removed listings' photos hidden from buyers; old database photos still show and move once (Cloud Storage is faked in tests) |
+| Message and report photos | A message photo is visible to the conversation's buyer and seller and admins, but not to other buyers or sellers; a photo URL must match its conversation; reports take up to 3 photos, viewable only by admins (not the reporter or the reported user); fake images and failed uploads leave no message or report behind |
 | Messaging | Another user can't read a conversation; sellers can't start one; empty messages rejected |
 | Orders | Checkout copies prices and gives a simulated payment reference; a second buyer can't buy a pending item; offers must be below the price; accepting one offer declines the rest; steps rejected out of order or by the wrong person; cancel relists the item; can't cancel after shipping; order pages and history are private; admin removal cancels open orders |
 | Reviews | Only after a completed order, once per order; only that buyer can review; admins can remove reviews and removed reviews can't be rewritten |
@@ -398,7 +405,6 @@ one after deploying.
 - The database copies of photos from before the move are kept as a fallback
   until `flask move-photos-to-gcs --clear-db-copies` is run.
 - Photos can't be reordered; to change the cover, remove photos in front of it.
-- Buyers can't attach photos to messages or reports yet.
 - The login lockout is per username, so someone who knows a username can lock
   that person out for 15 minutes by guessing wrong. We accepted this over
   allowing unlimited guesses. Locking by IP address isn't reliable behind Cloud
@@ -418,7 +424,7 @@ pull requests, line comments led to fix commits before merging.
   and Claude API key.
 - AI search with Claude, including the hourly limit and its tests.
 - Listing photos moved to a private Google Cloud Storage bucket, with galleries
-  of up to 5 photos per listing.
+  of up to 5 photos per listing, plus photos on messages and reports.
 - README rewrite.
 - AI-assisted security review: the seven fixes, their tests, and the redeploy.
 

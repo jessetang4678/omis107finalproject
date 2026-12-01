@@ -20,6 +20,10 @@
     <li class="bubble {{ 'mine' if msg.sender_id == current_user.id else 'theirs' }}">
       <span class="bubble-meta">{{ msg.sender.display_name }} · {{ msg.created_at.strftime("%b %d, %H:%M") }} UTC</span>
       <p>{{ msg.body }}</p>
+      {% if msg.photo_object_name %}
+        {% set photo_url = url_for('market.message_photo', listing_id=listing.id, buyer_id=buyer.id, message_id=msg.id) %}
+        <a href="{{ photo_url }}" target="_blank" rel="noopener"><img class="message-photo" src="{{ photo_url }}" alt="Photo from {{ msg.sender.display_name }}" loading="lazy"></a>
+      {% endif %}
     </li>
   {% else %}
     <li class="hint">No messages yet. Ask the seller about the item.</li>
@@ -27,9 +31,11 @@
 </ol>
 
 {% if can_send %}
-  <form method="post" class="card" novalidate>
+  <form method="post" class="card" enctype="multipart/form-data" novalidate>
     {{ form.hidden_tag() }}
     {{ field(form.body) }}
+    {{ field(form.photo) }}
+    <small class="hint">JPG, PNG, or WebP, up to 2 MB. Only the two of you and moderators can see it.</small>
     {{ form.submit(class="button button-auto") }}
   </form>
 {% elif not read_only %}
