@@ -10,6 +10,7 @@ from app.market.forms import NoteForm, ReportResolveForm, UserModerationForm
 from app.market.models import (
     Listing,
     ListingStatus,
+    Message,
     ModAction,
     ModerationAction,
     ModerationNote,
@@ -60,6 +61,13 @@ def _remove_review(review):
     review.status = ReviewStatus.REMOVED
 
 
+def _remove_message(message):
+    # Kept in the database for the record; participants see a placeholder instead.
+    if not message.is_removed:
+        message.removed_at = utcnow()
+        message.removed_by_id = current_user.id
+
+
 # ---------- Reports inbox ----------
 
 @bp.route("/")
@@ -82,6 +90,9 @@ def report_detail(report_id):
     report = db.get_or_404(Report, report_id)
     target = report.target_user
     form = ReportResolveForm()
+    if not report.has_content:
+        # Nothing to remove, so "content only" would close the report without doing anything.
+        form.outcome.choices = [c for c in form.outcome.choices if c[0] != "content_only"]
 
     if form.validate_on_submit():
         if report.status != ReportStatus.OPEN:
@@ -99,6 +110,8 @@ def report_detail(report_id):
                 _remove_listing(report.listing, form.note.data)
             if report.review:
                 _remove_review(report.review)
+            if report.message:
+                _remove_message(report.message)
 
         db.session.add(
             ModerationNote(target_user_id=target.id, admin_id=current_user.id, report_id=report.id, body=form.note.data)
@@ -224,6 +237,24 @@ def remove_listing(listing_id):
     db.session.commit()
     flash("Listing removed.", "success")
     return redirect(url_for("market.listing_detail", listing_id=listing.id))
+
+
+@bp.route("/messages/<int:message_id>/remove", methods=["POST"])
+@role_required(Role.ADMIN)
+def remove_message(message_id):
+    message = db.get_or_404(Message, message_id)
+    if not message.is_removed:
+        _remove_message(message)
+        db.session.add(
+            ModerationNote(
+                target_user_id=message.sender_id,
+                admin_id=current_user.id,
+                body=f"Removed message #{message.id} about listing #{message.listing_id}.",
+            )
+        )
+        db.session.commit()
+        flash("Message removed.", "success")
+    return redirect(url_for("market.conversation", listing_id=message.listing_id, buyer_id=message.buyer_id))
 
 
 @bp.route("/reviews/<int:review_id>/remove", methods=["POST"])

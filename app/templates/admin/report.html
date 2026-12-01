@@ -21,6 +21,18 @@
       {% if report.review %}
         <dt>Review</dt><dd>{{ report.review.rating }} ★ “{{ report.review.body }}” {{ status_badge(report.review.status) }}</dd>
       {% endif %}
+      {% if report.message %}
+        {% set msg = report.message %}
+        <dt>Message</dt>
+        <dd>“{{ msg.body }}”
+          {% if msg.is_removed %}<span class="badge badge-removed">Removed</span>{% endif %}
+          {% if msg.photo_object_name %}
+            {% set photo_url = url_for('market.message_photo', listing_id=msg.listing_id, buyer_id=msg.buyer_id, message_id=msg.id) %}
+            <a href="{{ photo_url }}" target="_blank" rel="noopener"><img class="message-photo" src="{{ photo_url }}" alt="Photo attached to the message" loading="lazy"></a>
+          {% endif %}
+          <br><a href="{{ url_for('market.conversation', listing_id=msg.listing_id, buyer_id=msg.buyer_id) }}">Open the full conversation</a>
+        </dd>
+      {% endif %}
     </dl>
     <h3>Details from the reporter</h3>
     <p class="description">{{ report.details }}</p>
@@ -48,7 +60,7 @@
         {{ form.hidden_tag() }}
         {{ field(form.outcome) }}
         {{ field(form.ban_days) }}
-        {% if report.listing or report.review %}{{ checkbox(form.remove_content) }}{% endif %}
+        {% if report.has_content %}{{ checkbox(form.remove_content) }}{% else %}<p class="hint">This report isn't about a specific listing, review, or message, so there's no content to remove.</p>{% endif %}
         {{ field(form.note) }}
         {{ form.submit(class="button") }}
       </form>

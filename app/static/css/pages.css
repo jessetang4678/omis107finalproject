@@ -180,3 +180,6 @@ a:focus-visible, button:focus-visible, .input:focus-visible { outline: 2px solid
 .order-item .thumb { width: 96px; height: 72px; object-fit: cover; }
 .order-summary dd { text-align: right; }
 .demo-note { text-align: center; }
+
+.removed-message { color: #6e7781; }
+.report-link { display: inline-block; margin-top: 0.25rem; font-size: 0.8rem; color: #6e7781; }

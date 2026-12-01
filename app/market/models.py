@@ -104,10 +104,18 @@ class Message(db.Model):
     photo_object_name = db.Column(db.String(200), nullable=True)
     photo_mimetype = db.Column(db.String(30), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Set when an admin removes the message. The text and photo are kept for the
+    # moderation record, but only admins can see them afterwards.
+    removed_at = db.Column(db.DateTime, nullable=True)
+    removed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
     listing = db.relationship(Listing)
     buyer = db.relationship(User, foreign_keys=[buyer_id])
     sender = db.relationship(User, foreign_keys=[sender_id])
+
+    @property
+    def is_removed(self):
+        return self.removed_at is not None
 
 
 class ReviewStatus:
@@ -160,6 +168,7 @@ class Report(db.Model):
     target_user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     listing_id = db.Column(db.Integer, db.ForeignKey("listings.id"), nullable=True)
     review_id = db.Column(db.Integer, db.ForeignKey("reviews.id"), nullable=True)
+    message_id = db.Column(db.Integer, db.ForeignKey("messages.id"), nullable=True)
     reason = db.Column(db.String(20), nullable=False)
     details = db.Column(db.Text, nullable=False)
     status = db.Column(db.String(10), nullable=False, default=ReportStatus.OPEN, index=True)
@@ -172,6 +181,12 @@ class Report(db.Model):
     resolved_by = db.relationship(User, foreign_keys=[resolved_by_id])
     listing = db.relationship(Listing)
     review = db.relationship(Review)
+    message = db.relationship(Message)
+
+    @property
+    def has_content(self):
+        """True if the report points at something an admin can remove."""
+        return bool(self.listing or self.review or self.message)
 
     @property
     def reason_label(self):

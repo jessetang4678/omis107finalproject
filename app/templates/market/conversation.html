@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "auth/_field.html" import field %}
+{% from "_macros.html" import post_button %}
 {% block title %}Conversation · Marketplace{% endblock %}
 {% block main_class %}content content-medium{% endblock %}
 {% block content %}
@@ -19,10 +20,20 @@
   {% for msg in messages %}
     <li class="bubble {{ 'mine' if msg.sender_id == current_user.id else 'theirs' }}">
       <span class="bubble-meta">{{ msg.sender.display_name }} · {{ msg.created_at.strftime("%b %d, %H:%M") }} UTC</span>
-      <p>{{ msg.body }}</p>
-      {% if msg.photo_object_name %}
-        {% set photo_url = url_for('market.message_photo', listing_id=listing.id, buyer_id=buyer.id, message_id=msg.id) %}
-        <a href="{{ photo_url }}" target="_blank" rel="noopener"><img class="message-photo" src="{{ photo_url }}" alt="Photo from {{ msg.sender.display_name }}" loading="lazy"></a>
+      {% if msg.is_removed and not read_only %}
+        <p class="removed-message"><em>This message was removed by a moderator.</em></p>
+      {% else %}
+        {% if msg.is_removed %}<span class="badge badge-removed">Removed by a moderator</span>{% endif %}
+        <p>{{ msg.body }}</p>
+        {% if msg.photo_object_name %}
+          {% set photo_url = url_for('market.message_photo', listing_id=listing.id, buyer_id=buyer.id, message_id=msg.id) %}
+          <a href="{{ photo_url }}" target="_blank" rel="noopener"><img class="message-photo" src="{{ photo_url }}" alt="Photo from {{ msg.sender.display_name }}" loading="lazy"></a>
+        {% endif %}
+        {% if read_only and not msg.is_removed %}
+          {{ post_button(url_for('admin.remove_message', message_id=msg.id), "Remove message", "link-button danger", confirm="Remove this message? Both people will see that a moderator removed it.") }}
+        {% elif not read_only and msg.sender_id != current_user.id %}
+          <a class="report-link" href="{{ url_for('market.report', user=msg.sender_id, message=msg.id) }}">Report message</a>
+        {% endif %}
       {% endif %}
     </li>
   {% else %}

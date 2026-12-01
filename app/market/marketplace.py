@@ -267,6 +267,8 @@ def message_photo(listing_id, buyer_id, message_id):
     message = db.get_or_404(Message, message_id)
     if message.listing_id != listing.id or message.buyer_id != buyer.id or not message.photo_object_name:
         abort(404)
+    if message.is_removed and current_user.role != Role.ADMIN:
+        abort(404)  # removed by a moderator: only admins can still see it
     return serve_stored(message.photo_object_name, message.photo_mimetype)
 
 
@@ -275,15 +277,21 @@ def message_photo(listing_id, buyer_id, message_id):
 @bp.route("/report", methods=["GET", "POST"])
 @role_required(Role.BUYER, Role.SELLER)
 def report():
-    """Report a user, optionally about one of their listings or reviews.
+    """Report a user, optionally about one of their listings, reviews, or messages.
 
-    Query string: user=<id>, plus optional listing=<id> or review=<id>.
+    Query string: user=<id>, plus optional listing=<id>, review=<id>, or message=<id>.
     """
     target = db.get_or_404(User, request.args.get("user", type=int))
     if target.id == current_user.id or target.role == Role.ADMIN:
         abort(404)
 
-    listing = review = None
+    listing = review = message = None
+    if request.args.get("message"):
+        message = db.get_or_404(Message, request.args.get("message", type=int))
+        # Only a message the other person sent, in a conversation you're part of.
+        in_conversation = current_user.id in (message.buyer_id, message.listing.seller_id)
+        if message.sender_id != target.id or not in_conversation or message.is_removed:
+            abort(404)
     if request.args.get("listing"):
         listing = db.get_or_404(Listing, request.args.get("listing", type=int))
         if listing.seller_id != target.id or not _can_see_listing(listing):
@@ -300,6 +308,7 @@ def report():
             target_user_id=target.id,
             listing_id=listing.id if listing else None,
             review_id=review.id if review else None,
+            message_id=message.id if message else None,
             status=ReportStatus.OPEN,
         ).first()
         if duplicate:
@@ -315,6 +324,7 @@ def report():
                 target_user_id=target.id,
                 listing_id=listing.id if listing else None,
                 review_id=review.id if review else None,
+                message_id=message.id if message else None,
                 reason=form.reason.data,
                 details=form.details.data,
             )
@@ -331,4 +341,6 @@ def report():
                 flash("Report sent. A moderator will review it.", "success")
                 return redirect(url_for("market.index"))
 
-    return render_template("market/report.html", form=form, target=target, listing=listing, review=review)
+    return render_template(
+        "market/report.html", form=form, target=target, listing=listing, review=review, message=message
+    )
