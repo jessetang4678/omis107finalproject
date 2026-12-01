@@ -82,6 +82,21 @@ def test_old_failures_dont_count(app, users):
     assert logged_in(c)
 
 
+def test_failed_login_clears_rows_older_than_the_window(app, users):
+    with app.app_context():
+        db.session.add_all([
+            FailedLogin(username_lower="ghost", created_at=utcnow() - timedelta(minutes=16)),
+            FailedLogin(username_lower="bob", created_at=utcnow() - timedelta(days=3)),
+            FailedLogin(username_lower="bea", created_at=utcnow() - timedelta(minutes=5)),
+        ])
+        db.session.commit()
+    login(app.test_client(), username="nobody", password="wrong-guess")
+    with app.app_context():
+        # Old rows are gone for every username; rows still inside the window stay.
+        remaining = sorted(f.username_lower for f in FailedLogin.query.all())
+        assert remaining == ["bea", "nobody"]
+
+
 def test_unknown_usernames_lock_the_same_way(app, users):
     # Same behavior for made-up names, so the lockout doesn't reveal which accounts exist.
     c = app.test_client()

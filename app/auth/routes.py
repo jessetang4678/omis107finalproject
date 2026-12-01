@@ -30,16 +30,24 @@ def _lockout_key(username):
     return username.strip().lower()[:30]
 
 
-def _is_locked_out(username):
+def _window_start():
+    """Failures before this time no longer count toward a lockout."""
     window = timedelta(minutes=current_app.config["LOGIN_LOCKOUT_MINUTES"])
-    since = datetime.now(timezone.utc).replace(tzinfo=None) - window
+    return datetime.now(timezone.utc).replace(tzinfo=None) - window
+
+
+def _is_locked_out(username):
     failures = FailedLogin.query.filter(
-        FailedLogin.username_lower == _lockout_key(username), FailedLogin.created_at >= since
+        FailedLogin.username_lower == _lockout_key(username), FailedLogin.created_at >= _window_start()
     ).count()
     return failures >= current_app.config["LOGIN_MAX_FAILURES"]
 
 
 def _record_failure(username):
+    # Rows older than the window can never count again, so drop them (for every
+    # username) before adding this one. Otherwise guesses at made-up usernames,
+    # which never log in successfully, would stay in the table forever.
+    FailedLogin.query.filter(FailedLogin.created_at < _window_start()).delete()
     db.session.add(FailedLogin(username_lower=_lockout_key(username)))
     db.session.commit()
 
