@@ -119,6 +119,9 @@ Every rule below is checked on the server, not just hidden in the page.
 - Listing photos must be real JPG, PNG, or WebP files of 2 MB or less, checked by
   the file's contents, not its name.
 - Moderation notes are only ever shown to admins.
+- Five wrong passwords for one username within 15 minutes lock that username
+  for the rest of the window.
+- Changing your password logs out every other session on your account.
 
 ## Architecture
 
@@ -200,6 +203,9 @@ tests/                  pytest suite
 | `reports` | Reporter, reported user, optional listing or review, reason, status | The reporter; handled by admins |
 | `moderation_actions` | Warnings, bans, unbans, with expiry and admin | Admins |
 | `moderation_notes` | Private admin notes on a user | Admins |
+| `orders` | Buyer, seller, listing, copied prices, status, simulated payment reference | Buyer and seller of that order |
+| `ai_searches` | Who ran an AI search, what they typed, and how it went; also the hourly limit | The user who searched |
+| `failed_logins` | Typed username and time of each wrong password; drives the login lockout | System |
 
 ## Setup (local development)
 
@@ -226,6 +232,7 @@ Set these in `.env` locally. `.env` is ignored by Git and never committed;
 | `SECRET_KEY` | Signs session cookies and CSRF tokens. A long random string, e.g. `python3 -c "import secrets; print(secrets.token_hex(32))"` |
 | `DEV_DATABASE_URL` | Neon **development** database. Used locally; takes priority over `DATABASE_URL` when set |
 | `DATABASE_URL` | Neon **production** database. The only database URL Cloud Run is given |
+| `ANTHROPIC_API_KEY` | Claude API key for AI search. Without it, AI search shows a friendly "unavailable" message |
 
 Neon's `postgresql://` URLs can be pasted as-is; `config.py` switches them to the
 `psycopg` driver. With no database URL set, the app falls back to a local SQLite
@@ -269,14 +276,17 @@ Google Cloud project: `omis107-marketplace`, region `us-central1`, service
    ```bash
    DEV_DATABASE_URL= flask db upgrade
    ```
-2. **Deploy.** This reads the secret key and production database URL from your
-   `.env`, so they're never typed or committed:
+2. **Deploy.** The secret key, production database URL, and Claude API key are
+   stored in Google Secret Manager (`secret-key`, `database-url`,
+   `anthropic-api-key`) and handed to Cloud Run by name, so they're never typed,
+   committed, or visible in the service's settings:
    ```bash
-   gcloud run deploy marketplace --project omis107-marketplace --source . --region us-central1 --allow-unauthenticated --set-env-vars "SECRET_KEY=$(grep '^SECRET_KEY=' .env | cut -d= -f2- | tr -d '\"'),DATABASE_URL=$(grep '^DATABASE_URL=' .env | cut -d= -f2- | tr -d '\"')"
+   gcloud run deploy marketplace --project omis107-marketplace --source . --region us-central1 --allow-unauthenticated --set-secrets "SECRET_KEY=secret-key:latest,DATABASE_URL=database-url:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest"
    ```
 
 `.gcloudignore` keeps `.env`, `.git`, and the virtual environment out of the
-uploaded source.
+uploaded source. On Cloud Run the app refuses to start without a real
+`SECRET_KEY`.
 
 ## Testing
 
@@ -297,6 +307,8 @@ accounts:
 | Reports and moderation | Report → temporary ban flow; expired ban lets the user back in; permanent ban then unban; can't report yourself or an admin; admins can't moderate admins; warning banner until dismissed; private notes; user search |
 | Admin bootstrap | `create-admin` command |
 | Settings | Change display name; password change requires the current password |
+| AI search | Login and role required; results in Claude's order; made-up, duplicate, removed, or just-sold listings dropped; hourly limit per user; friendly error when Claude is unavailable (Claude is faked in tests) |
+| Security fixes | Off-site `next` tricks like `/\evil.com` ignored; lockout after 5 wrong passwords, per username and case-insensitive, also for unknown names; password change logs out other sessions; cookie flags; security headers; app refuses the dev secret key on Cloud Run; confirm popups safe with quotes |
 
 ### Manual tests on the live site
 
@@ -305,8 +317,31 @@ and admin accounts, including confirming data is still there after a redeploy._
 
 ## Security review
 
-_To be completed after the AI-assisted security review: findings, fixes, and
-redeployment._
+We used Claude (Claude Code) to review the whole application: login and
+sessions, permissions, orders, uploads, templates, AI search, and
+configuration. We fixed every finding rated low or above in the
+`security-review` pull request, added tests for each one, and redeployed.
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | High (latent) | If `SECRET_KEY` was ever missing, the app silently used a development key that is public in this repository. Anyone could then forge a session cookie and log in as any user, including an admin. | On Cloud Run the app now refuses to start without a real key. |
+| 2 | Medium | Open redirect: `/login?next=/\evil.com` passed the "same site" check, but browsers read `/\` as `//`, which sends the user to another site after logging in. Useful for phishing. | `next` values containing `\`, control characters, or starting with `//` are ignored. |
+| 3 | Medium | No limit on login attempts, so passwords could be guessed endlessly. | Five wrong passwords for a username within 15 minutes lock it for the rest of the window (`failed_logins` table). Unknown usernames lock the same way, so the lockout doesn't reveal which accounts exist. |
+| 4 | Medium | Changing your password didn't log out other sessions, so a stolen session kept working. | The session cookie now carries a token derived from the password hash; a password change invalidates every other session. |
+| 5 | Medium | The session cookie had no `Secure` or `SameSite` flag. | `Secure` on Cloud Run (HTTPS), `SameSite=Lax` and `HttpOnly` everywhere. |
+| 6 | Low | No clickjacking protection: another site could frame our pages and trick an admin into clicking Ban. | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, and `Referrer-Policy` on every response. |
+| 7 | Low | The confirm-popup macro pasted text straight into JavaScript. The apostrophe in "can't" broke it, so Delete listing ran without asking, and it would have allowed script injection if user text were ever passed in. | The text is encoded with `tojson`. |
+
+Already in place before the review: CSRF tokens on every form; all database
+access through SQLAlchemy with no SQL built from strings; Jinja auto-escaping
+with no `|safe`; every role and ownership check on the server, with other
+users' items returning 404; uploads checked by their bytes, capped at 2 MB, and
+served with `nosniff`; secrets in Google Secret Manager and `.env` ignored by
+Git; Claude's answers validated against the listings we sent; debug mode off in
+production.
+
+Operational follow-up: the production admin's password was changed to a strong
+one after deploying.
 
 ## Known limitations
 
@@ -317,8 +352,15 @@ redeployment._
 - Location filtering matches text, so "San Jose" finds listings in San Jose, but
   there's no distance search.
 - Messages don't update live; refresh the page to see new replies.
-- The secret key and database URL are passed to Cloud Run as plain environment
-  variables rather than through Secret Manager.
+- Photos are stored in the database. Moving them to Google Cloud Storage would
+  shrink the database and let the browser load images directly; it was left as
+  future work.
+- The login lockout is per username, so someone who knows a username can lock
+  that person out for 15 minutes by guessing wrong. We accepted this over
+  allowing unlimited guesses. Locking by IP address isn't reliable behind Cloud
+  Run's proxy.
+- The AI search limit counts searches before running one, so several searches
+  sent at the same instant can go slightly over 10 per hour.
 
 ## Contributions
 

@@ -23,9 +23,29 @@ def _database_url():
     return url
 
 
+DEV_SECRET_KEY = "dev-only-change-me"
+
+# Cloud Run sets K_SERVICE on every instance, so this is True only in production.
+ON_CLOUD_RUN = bool(os.environ.get("K_SERVICE"))
+
+
 class Config:
-    # Set SECRET_KEY in the environment for anything beyond local development.
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
+    # The fallback is for local development only. create_app refuses to start
+    # on Cloud Run without a real key, since anyone who knows the key can forge
+    # a session cookie and log in as any user.
+    SECRET_KEY = os.environ.get("SECRET_KEY") or DEV_SECRET_KEY
+
+    # Session cookie: never readable by JavaScript, not sent on cross-site
+    # form posts, and only sent over HTTPS in production (local dev is http).
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = ON_CLOUD_RUN
+
+    # Login lockout: this many failed passwords for one username within the
+    # window blocks further tries for that username until the window passes.
+    LOGIN_MAX_FAILURES = 5
+    LOGIN_LOCKOUT_MINUTES = 15
+
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     # Neon closes idle connections; check each one before use.
@@ -39,5 +59,6 @@ class Config:
 
 class TestConfig(Config):
     TESTING = True
+    SECRET_KEY = "test-secret-key"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
