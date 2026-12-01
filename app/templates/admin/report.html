@@ -24,6 +24,15 @@
     </dl>
     <h3>Details from the reporter</h3>
     <p class="description">{{ report.details }}</p>
+    {% if report.photos %}
+      <h3>Photos from the reporter</h3>
+      <ul class="photo-thumbs">
+        {% for photo in report.photos %}
+          {% set photo_url = url_for('admin.report_photo', report_id=report.id, photo_id=photo.id) %}
+          <li><a href="{{ photo_url }}" target="_blank" rel="noopener"><img src="{{ photo_url }}" alt="Evidence photo {{ loop.index }}" loading="lazy"></a></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
     {% if other_reports %}
       <h3>Other reports about this user</h3>
       <ul class="plain-list">

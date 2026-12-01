@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from flask_wtf.file import FileAllowed, FileRequired, FileSize, MultipleFileField
+from flask_wtf.file import FileAllowed, FileField, FileRequired, FileSize, MultipleFileField
 from wtforms import (
     BooleanField,
     DecimalField,
@@ -110,6 +110,13 @@ class AISearchForm(FlaskForm):
 
 class MessageForm(FlaskForm):
     body = TextAreaField("Message", filters=[_strip], validators=[DataRequired(message="Write a message."), Length(max=2000)])
+    photo = FileField(
+        "Attach a photo (optional)",
+        validators=[
+            FileAllowed(IMAGE_EXTENSIONS, "Photos must be JPG, PNG, or WebP."),
+            FileSize(max_size=MAX_IMAGE_BYTES, message="Photos must be 2 MB or smaller."),
+        ],
+    )
     submit = SubmitField("Send")
 
 
@@ -128,6 +135,14 @@ class ReportForm(FlaskForm):
     details = TextAreaField(
         "What happened?", filters=[_strip],
         validators=[DataRequired(message="Describe what happened."), Length(max=2000)],
+    )
+    evidence_photos = MultipleFileField(
+        "Photos (optional, up to 3)",
+        validators=[
+            FileAllowed(IMAGE_EXTENSIONS, "Photos must be JPG, PNG, or WebP."),
+            FileSize(max_size=MAX_IMAGE_BYTES, message="Each photo must be 2 MB or smaller."),
+        ],
+        description="Only moderators see these.",
     )
     submit = SubmitField("Send report")
 

@@ -100,6 +100,9 @@ class Message(db.Model):
     buyer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     sender_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     body = db.Column(db.Text, nullable=False)
+    # Optional photo (e.g. "the item arrived damaged"), stored in photo storage like listing photos.
+    photo_object_name = db.Column(db.String(200), nullable=True)
+    photo_mimetype = db.Column(db.String(30), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     listing = db.relationship(Listing)
@@ -173,6 +176,23 @@ class Report(db.Model):
     @property
     def reason_label(self):
         return REPORT_REASON_LABELS.get(self.reason, self.reason)
+
+
+class ReportPhoto(db.Model):
+    """A photo attached to a report as evidence. Only admins can see it."""
+
+    __tablename__ = "report_photos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    report_id = db.Column(db.Integer, db.ForeignKey("reports.id"), nullable=False, index=True)
+    object_name = db.Column(db.String(200), nullable=False, unique=True)
+    mimetype = db.Column(db.String(30), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    report = db.relationship(
+        Report, backref=db.backref("photos", order_by="ReportPhoto.position", cascade="all, delete-orphan")
+    )
 
 
 class ModAction:

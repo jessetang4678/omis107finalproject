@@ -1,4 +1,4 @@
-from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func, or_
 
@@ -12,14 +12,23 @@ from app.market.models import (
     ListingStatus,
     Message,
     Report,
+    ReportPhoto,
     ReportStatus,
     Review,
     ReviewStatus,
 )
 from app.market.order_models import Order, OrderStatus
 from app.market.permissions import role_required
+from app.market.uploads import (
+    UPLOAD_FAILED,
+    commit_or_delete,
+    image_response,
+    read_uploads,
+    serve_stored,
+    upload_images,
+)
 from app.models import Role, User
-from app.storage import StorageError, photos
+from app.storage import StorageError
 
 PER_PAGE = 12
 
@@ -94,20 +103,8 @@ def listing_detail(listing_id):
     )
 
 
-def _image_response(data, mimetype):
-    resp = Response(data, mimetype=mimetype)
-    resp.headers["Cache-Control"] = "private, max-age=3600"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    return resp
-
-
 def _serve_photo(photo):
-    try:
-        data = photos().load(photo.object_name)
-    except StorageError as e:
-        current_app.logger.error("Couldn't load photo %s: %s", photo.id, e)
-        abort(404)
-    return _image_response(data, photo.mimetype)
+    return serve_stored(photo.object_name, photo.mimetype)
 
 
 # The bucket is private: photos are only reachable through these routes, which
@@ -121,7 +118,7 @@ def listing_image(listing_id):
     if listing.photos:
         return _serve_photo(listing.photos[0])
     if listing.image_data:
-        return _image_response(listing.image_data, listing.image_mimetype)
+        return image_response(listing.image_data, listing.image_mimetype)
     abort(404)
 
 
@@ -231,9 +228,20 @@ def conversation(listing_id, buyer_id):
         if not can_send:
             abort(403)
         if form.validate_on_submit():
-            db.session.add(Message(listing_id=listing.id, buyer_id=buyer.id, sender_id=current_user.id, body=form.body.data))
-            db.session.commit()
-            return redirect(url_for("market.conversation", listing_id=listing.id, buyer_id=buyer.id))
+            images = read_uploads(form.photo)
+            if images is not None:
+                message = Message(listing_id=listing.id, buyer_id=buyer.id, sender_id=current_user.id, body=form.body.data)
+                try:
+                    uploaded = upload_images(images, "messages")
+                except StorageError as e:
+                    current_app.logger.error("Message photo upload failed: %s", e)
+                    form.photo.errors.append(UPLOAD_FAILED)
+                else:
+                    if uploaded:
+                        message.photo_object_name, message.photo_mimetype = uploaded[0]
+                    db.session.add(message)
+                    commit_or_delete([name for name, _ in uploaded])
+                    return redirect(url_for("market.conversation", listing_id=listing.id, buyer_id=buyer.id))
 
     other_user = listing.seller if current_user.id == buyer.id else buyer
     return render_template(
@@ -246,6 +254,20 @@ def conversation(listing_id, buyer_id):
         can_send=can_send,
         read_only=access == "read_only",
     )
+
+
+@bp.route("/messages/<int:listing_id>/<int:buyer_id>/photos/<int:message_id>")
+@role_chosen_required
+def message_photo(listing_id, buyer_id, message_id):
+    """A message's photo: only for the conversation's buyer and seller, plus admins."""
+    listing = db.get_or_404(Listing, listing_id)
+    buyer = db.get_or_404(User, buyer_id)
+    if _conversation_access(listing, buyer) is None or buyer.role != Role.BUYER:
+        abort(404)
+    message = db.get_or_404(Message, message_id)
+    if message.listing_id != listing.id or message.buyer_id != buyer.id or not message.photo_object_name:
+        abort(404)
+    return serve_stored(message.photo_object_name, message.photo_mimetype)
 
 
 # ---------- Reports ----------
@@ -282,19 +304,31 @@ def report():
         ).first()
         if duplicate:
             flash("You already reported this. A moderator will review it.", "info")
-        else:
-            db.session.add(
-                Report(
-                    reporter_id=current_user.id,
-                    target_user_id=target.id,
-                    listing_id=listing.id if listing else None,
-                    review_id=review.id if review else None,
-                    reason=form.reason.data,
-                    details=form.details.data,
-                )
+            return redirect(url_for("market.index"))
+        images = read_uploads(form.evidence_photos)
+        max_photos = current_app.config["MAX_REPORT_PHOTOS"]
+        if images is not None and len(images) > max_photos:
+            form.evidence_photos.errors.append(f"You can attach up to {max_photos} photos.")
+        elif images is not None:
+            new_report = Report(
+                reporter_id=current_user.id,
+                target_user_id=target.id,
+                listing_id=listing.id if listing else None,
+                review_id=review.id if review else None,
+                reason=form.reason.data,
+                details=form.details.data,
             )
-            db.session.commit()
-            flash("Report sent. A moderator will review it.", "success")
-        return redirect(url_for("market.index"))
+            try:
+                uploaded = upload_images(images, "reports")
+            except StorageError as e:
+                current_app.logger.error("Report photo upload failed: %s", e)
+                form.evidence_photos.errors.append(UPLOAD_FAILED)
+            else:
+                for position, (name, mimetype) in enumerate(uploaded):
+                    new_report.photos.append(ReportPhoto(object_name=name, mimetype=mimetype, position=position))
+                db.session.add(new_report)
+                commit_or_delete([name for name, _ in uploaded])
+                flash("Report sent. A moderator will review it.", "success")
+                return redirect(url_for("market.index"))
 
     return render_template("market/report.html", form=form, target=target, listing=listing, review=review)

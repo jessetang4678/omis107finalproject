@@ -14,6 +14,7 @@ from app.market.models import (
     ModerationAction,
     ModerationNote,
     Report,
+    ReportPhoto,
     ReportStatus,
     Review,
     ReviewStatus,
@@ -21,6 +22,7 @@ from app.market.models import (
     utcnow,
 )
 from app.market.permissions import role_required
+from app.market.uploads import serve_stored
 from app.models import Role, User
 
 
@@ -122,6 +124,16 @@ def report_detail(report_id):
         other_reports=other_reports,
         ban=active_ban(target),
     )
+
+
+@bp.route("/reports/<int:report_id>/photos/<int:photo_id>")
+@role_required(Role.ADMIN)
+def report_photo(report_id, photo_id):
+    """Evidence photos are only ever shown to admins."""
+    photo = db.get_or_404(ReportPhoto, photo_id)
+    if photo.report_id != report_id:
+        abort(404)
+    return serve_stored(photo.object_name, photo.mimetype)
 
 
 # ---------- User search and moderation ----------

@@ -7,10 +7,12 @@
   {% if listing %}<p class="hint">About the listing {{ listing.title }}</p>{% endif %}
   {% if review %}<p class="hint">About their review: {{ review.body|truncate(100) }}</p>{% endif %}
   <p>Moderators review every report. {{ target.display_name }} won't see who reported them.</p>
-  <form method="post" novalidate>
+  <form method="post" enctype="multipart/form-data" novalidate>
     {{ form.hidden_tag() }}
     {{ field(form.reason) }}
     {{ field(form.details) }}
+    {{ field(form.evidence_photos) }}
+    <small class="hint">JPG, PNG, or WebP, up to 2 MB each.</small>
     {{ form.submit(class="button") }}
   </form>
 </section>

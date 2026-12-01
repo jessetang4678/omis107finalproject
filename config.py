@@ -55,6 +55,7 @@ class Config:
     # leave it unset to keep photos in instance/photos instead.
     GCS_BUCKET = os.environ.get("GCS_BUCKET")
     MAX_LISTING_PHOTOS = 5
+    MAX_REPORT_PHOTOS = 3
 
     # AI search. The API key is read from ANTHROPIC_API_KEY by the anthropic library.
     AI_MODEL = "claude-opus-5-5"
