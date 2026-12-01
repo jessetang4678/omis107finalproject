@@ -104,8 +104,10 @@ Every rule below is checked on the server, not just hidden in the page.
 - Two buyers can't buy the same item: the listing is claimed with one conditional
   `UPDATE ... WHERE status = 'active'`, so only one request can win.
 - Each order step is allowed only from the right status and by the right person:
-  the seller accepts, declines, and ships; the buyer confirms delivery. Anything
-  else returns 403 or 409. Shipped orders can't be cancelled.
+  the seller accepts, declines, and ships; the buyer confirms delivery. The wrong
+  person gets a 403. A step that's already been done, such as a double click on
+  Mark as shipped, shows "This order has already been updated" and returns to the
+  order page. Shipped orders can't be cancelled.
 - Order prices are copied when the order is placed, so editing the listing later
   doesn't change them.
 - Orders are visible only to their buyer and seller, plus admins.

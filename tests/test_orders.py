@@ -159,7 +159,9 @@ def test_wrong_person_or_wrong_order_of_steps_is_rejected(app, users, listing_id
     order_id = only_order(app).id
     # Buyer can't ship, and nothing can be completed before it ships.
     assert client_for(app, "bob").post(f"/orders/{order_id}/ship").status_code == 403
-    assert client_for(app, "bob").post(f"/orders/{order_id}/complete").status_code == 409
+    resp = client_for(app, "bob").post(f"/orders/{order_id}/complete")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith(f"/orders/{order_id}")
+    assert only_order(app).status == OrderStatus.PENDING
     # Seller can't confirm delivery for the buyer.
     client_for(app, "sam").post(f"/orders/{order_id}/ship")
     assert client_for(app, "sam").post(f"/orders/{order_id}/complete").status_code == 403
@@ -177,7 +179,20 @@ def test_cannot_cancel_after_shipping(app, users, listing_id):
     buy(client_for(app, "bob"), listing_id)
     order_id = only_order(app).id
     client_for(app, "sam").post(f"/orders/{order_id}/ship")
-    assert client_for(app, "bob").post(f"/orders/{order_id}/cancel").status_code == 409
+    resp = client_for(app, "bob").post(f"/orders/{order_id}/cancel", follow_redirects=True)
+    assert "This order has already been updated." in resp.get_data(as_text=True)
+    assert only_order(app).status == OrderStatus.SHIPPED
+
+
+def test_double_click_ship_shows_message_instead_of_error(app, users, listing_id):
+    buy(client_for(app, "bob"), listing_id)
+    order_id = only_order(app).id
+    sam = client_for(app, "sam")
+    sam.post(f"/orders/{order_id}/ship")
+    resp = sam.post(f"/orders/{order_id}/ship", follow_redirects=True)
+    assert resp.status_code == 200
+    assert "This order has already been updated." in resp.get_data(as_text=True)
+    assert only_order(app).status == OrderStatus.SHIPPED
 
 
 # ---------- Offers ----------

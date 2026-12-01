@@ -11,7 +11,9 @@ What happens when a buyer clicks Place order (POST /listings/<id>/checkout):
    No card data is collected or stored.
 
 Every status change goes through _transition, which checks the current status
-and who is allowed to make that change before anything is saved.
+and who is allowed to make that change before anything is saved. A request that
+arrives after the order already moved on, such as a double click or a resubmit
+from the back button, gets a message and is sent back to the order page.
 """
 from decimal import Decimal
 
@@ -99,14 +101,26 @@ TRANSITIONS = {
 }
 
 
+STALE_MESSAGE = "This order has already been updated."
+
+
+def _back_to_order(order):
+    """Used when an order has already moved on, e.g. a double click or back-button resubmit."""
+    flash(STALE_MESSAGE, "info")
+    return redirect(url_for("market.order_detail", order_id=order.id))
+
+
 def _transition(order, action):
-    """Check the action is allowed right now. Aborts with 403 or 409 if not."""
+    """Return the new status if the action is allowed now, or None if the order already moved on.
+
+    The wrong person still gets a 403, since that's a permissions problem, not a stale page.
+    """
     needed, new_status, actor = TRANSITIONS[action]
     actor_id = order.seller_id if actor == "seller" else order.buyer_id
     if current_user.id != actor_id:
         abort(403)
     if order.status != needed:
-        abort(409)
+        return None
     return new_status
 
 
@@ -206,6 +220,8 @@ def make_offer(listing_id):
 def accept_offer(order_id):
     order = _get_order_for_participant(order_id)
     new_status = _transition(order, "accept")
+    if new_status is None:
+        return _back_to_order(order)
     if not _claim_listing(order.listing_id):
         db.session.rollback()
         order.status = OrderStatus.DECLINED
@@ -224,7 +240,10 @@ def accept_offer(order_id):
 @role_chosen_required
 def update_order(order_id, action):
     order = _get_order_for_participant(order_id)
-    order.status = _transition(order, action)
+    new_status = _transition(order, action)
+    if new_status is None:
+        return _back_to_order(order)
+    order.status = new_status
     if action == "complete":
         order.listing.status = ListingStatus.SOLD
     db.session.commit()
@@ -249,7 +268,7 @@ def cancel_order(order_id):
         order.status = OrderStatus.CANCELLED
         _release_listing(order.listing)
     else:
-        abort(409)  # shipped, finished or already closed orders can't be cancelled
+        return _back_to_order(order)  # shipped, finished or already closed orders can't be cancelled
     order.cancelled_by_id = current_user.id
     db.session.commit()
     flash("Order cancelled.", "success")
