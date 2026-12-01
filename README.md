@@ -41,16 +41,19 @@ anyone through the site, so a regular user can never promote themselves.
 | Role picker | `/choose-role` | New users who haven't chosen yet |
 | Marketplace with search and filters | `/marketplace` | Everyone with a role |
 | Listing detail | `/listings/<id>` | Everyone; removed listings only for their seller and admins |
-| Seller profile and reviews | `/sellers/<id>` | Everyone; only buyers can review |
+| Seller profile and reviews | `/sellers/<id>` | Everyone |
+| Checkout and offers | `/listings/<id>/checkout`, `/listings/<id>/offer` | Buyers only |
+| Order detail | `/orders/<id>` | The order's buyer and seller, and admins |
+| Buyer order history | `/orders` | Buyers only |
 | Messages inbox and conversations | `/messages` | The buyer and seller in that conversation; admins can read |
 | Report a user, listing, or review | `/report` | Buyers and sellers |
 | Settings (display name, password) | `/settings/` | Everyone with a role |
-| Seller portal | `/seller/` | Sellers only |
+| Seller portal: listings and Sales tab | `/seller/`, `/seller/sales` | Sellers only |
 | Admin portal: reports inbox and user search | `/admin/` | Admins only |
 
 **Marketplace search** filters by keyword (title and description), category,
 price range, location, and "no shipping fee", and sorts by newest or price.
-Results are paginated, and filters are kept when moving between pages. Sold and
+Results are paginated, and filters are kept when moving between pages. Listings with an open order show a Pending badge. Sold and
 removed listings don't appear.
 
 ## Workflows
@@ -60,9 +63,17 @@ removed listings don't appear.
    shipping fee, location, category, and a photo.
 2. Buyers find it in the marketplace and open a conversation from the listing page.
 3. The seller replies in that conversation. Sellers can't start conversations.
-4. When the item sells, the seller marks the listing sold and it leaves the marketplace.
-5. A buyer who messaged the seller can leave one review of them (posting again
-   updates it).
+4. The buyer either clicks **Buy now** and places the order at the listed price
+   plus shipping, or **Makes an offer** below the listed price.
+5. Placing an order, or the seller accepting an offer, makes the listing
+   **pending** so no one else can buy it, and declines any other open offers.
+   Payment is simulated: the order gets a reference like `SIM-7F3A9C` and no card
+   details are ever collected.
+6. The seller marks the order **shipped**, and the buyer confirms it arrived,
+   which completes the order and marks the listing **sold**. Before shipping,
+   either side can cancel, which puts the listing back on the market.
+7. After a completed order, the buyer can leave one review for that order
+   (posting again updates it).
 
 **Reporting and moderation**
 1. A buyer or seller reports a user, optionally pointing at one of their listings
@@ -84,12 +95,25 @@ Every rule below is checked on the server, not just hidden in the page.
 - Every page except sign up, log in, and log out requires login and a chosen role.
 - Seller pages return 403 to anyone who isn't a seller, and admin pages to anyone
   who isn't an admin.
-- Sellers can only edit, mark sold, or delete their **own** listings. Another
+- Sellers can only edit or delete their **own** listings, and only while the
+  listing has no order. Another
   seller's listing returns 404.
 - Only the buyer and seller in a conversation (and admins) can read it.
 - Buyers start conversations, only about active listings. Sellers can only reply.
-- A buyer can review a seller only after messaging them, once per seller. Sellers
-  can't leave reviews.
+- Only buyers can check out or make offers. Offers must be below the listed price.
+- Two buyers can't buy the same item: the listing is claimed with one conditional
+  `UPDATE ... WHERE status = 'active'`, so only one request can win.
+- Each order step is allowed only from the right status and by the right person:
+  the seller accepts, declines, and ships; the buyer confirms delivery. The wrong
+  person gets a 403. A step that's already been done, such as a double click on
+  Mark as shipped, shows "This order has already been updated" and returns to the
+  order page. Shipped orders can't be cancelled.
+- Order prices are copied when the order is placed, so editing the listing later
+  doesn't change them.
+- Orders are visible only to their buyer and seller, plus admins.
+- A buyer can review a seller only after a completed order, once per order.
+  Sellers can't leave reviews.
+- When an admin removes a listing, its open orders and offers are cancelled.
 - Users can't report themselves or admins, and a duplicate open report is ignored.
 - Admins can't moderate other admins.
 - Listing photos must be real JPG, PNG, or WebP files of 2 MB or less, checked by
@@ -258,7 +282,7 @@ uploaded source.
 
 ### Automated tests
 
-46 tests in `tests/`, all passing. They run complete workflows with separate
+All tests in `tests/` pass. They run complete workflows with separate
 accounts:
 
 | Area | What's checked |
@@ -268,7 +292,8 @@ accounts:
 | Access control | Every page requires login; seller portal is seller-only; admin portal is admin-only; buyers can't create listings |
 | Listings | Create and browse; invalid input rejected; search and filters; sold listings hidden; a seller can't edit another seller's listing |
 | Messaging | Another user can't read a conversation; sellers can't start one; empty messages rejected |
-| Reviews | Only after contact, once per seller; sellers can't review; admins can remove reviews |
+| Orders | Checkout copies prices and gives a simulated payment reference; a second buyer can't buy a pending item; offers must be below the price; accepting one offer declines the rest; steps rejected out of order or by the wrong person; cancel relists the item; can't cancel after shipping; order pages and history are private; admin removal cancels open orders |
+| Reviews | Only after a completed order, once per order; only that buyer can review; admins can remove reviews and removed reviews can't be rewritten |
 | Reports and moderation | Report → temporary ban flow; expired ban lets the user back in; permanent ban then unban; can't report yourself or an admin; admins can't moderate admins; warning banner until dismissed; private notes; user search |
 | Admin bootstrap | `create-admin` command |
 | Settings | Change display name; password change requires the current password |
@@ -285,8 +310,9 @@ redeployment._
 
 ## Known limitations
 
-- Purchases happen outside the app: a seller marks a listing sold by hand, and
-  reviews are tied to having messaged the seller rather than to a completed sale.
+- Payment is simulated. There are no real payments, refunds after shipping, or
+  shipment tracking.
+- Reviews written before orders existed are kept, with no order attached.
 - Each listing has one photo, stored in the database.
 - Location filtering matches text, so "San Jose" finds listings in San Jose, but
   there's no distance search.

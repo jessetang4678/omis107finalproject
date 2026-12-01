@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "auth/_field.html" import field %}
+{% from "_macros.html" import money, status_badge, when, post_button, stars %}
+{% block title %}Order #{{ order.id }} · Marketplace{% endblock %}
+{% block main_class %}content content-medium{% endblock %}
+{% block content %}
+{% set is_buyer = current_user.id == order.buyer_id %}
+{% set is_seller = current_user.id == order.seller_id %}
+<p><a href="{{ url_for('market.my_orders') if is_buyer else (url_for('seller.sales') if is_seller else url_for('admin.index')) }}">Back to {{ "your orders" if is_buyer else ("sales" if is_seller else "admin portal") }}</a></p>
+
+<section class="card stack">
+  <h1>{{ "Offer" if order.kind == 'offer' else "Order" }} #{{ order.id }} {{ status_badge(order.status) }}</h1>
+  <div class="order-item">
+    <img class="thumb" src="{{ url_for('market.listing_image', listing_id=order.listing_id) }}" alt="">
+    <div>
+      <p><a href="{{ url_for('market.listing_detail', listing_id=order.listing_id) }}"><strong>{{ order.listing.title }}</strong></a></p>
+      <p class="hint">Buyer {{ order.buyer.display_name }} · Seller {{ order.seller.display_name }}</p>
+    </div>
+  </div>
+  <dl class="facts order-summary">
+    <dt>{{ "Offered price" if order.kind == 'offer' else "Item" }}</dt><dd>{{ money(order.item_price) }}</dd>
+    <dt>Shipping</dt><dd>{{ money(order.shipping_fee) if order.shipping_fee else "Free" }}</dd>
+    <dt>Total</dt><dd><strong>{{ money(order.total) }}</strong></dd>
+    <dt>Placed</dt><dd>{{ when(order.created_at) }}</dd>
+    {% if order.payment_ref %}<dt>Payment</dt><dd>{{ order.payment_ref }} <span class="hint">simulated, no card charged</span></dd>{% endif %}
+    {% if order.cancelled_by %}<dt>Closed by</dt><dd>{{ order.cancelled_by.display_name }}</dd>{% endif %}
+  </dl>
+
+  {% set steps = {
+    'offered': "Waiting for the seller to accept or decline the offer.",
+    'declined': "This offer was declined.",
+    'pending': "Paid. Waiting for the seller to ship.",
+    'shipped': "Shipped. The buyer confirms when it arrives.",
+    'completed': "Delivered. This order is complete.",
+    'cancelled': "This order was cancelled.",
+  } %}
+  <p>{{ steps[order.status] }}</p>
+
+  <div class="actions">
+    {% if is_seller and order.status == 'offered' %}
+      {{ post_button(url_for('market.accept_offer', order_id=order.id), "Accept offer", "button button-auto") }}
+      {{ post_button(url_for('market.update_order', order_id=order.id, action='decline'), "Decline") }}
+    {% endif %}
+    {% if is_seller and order.status == 'pending' %}
+      {{ post_button(url_for('market.update_order', order_id=order.id, action='ship'), "Mark as shipped", "button button-auto") }}
+    {% endif %}
+    {% if is_buyer and order.status == 'shipped' %}
+      {{ post_button(url_for('market.update_order', order_id=order.id, action='complete'), "Confirm it arrived", "button button-auto") }}
+    {% endif %}
+    {% if (is_buyer and order.status in ('offered', 'pending')) or (is_seller and order.status == 'pending') %}
+      {{ post_button(url_for('market.cancel_order', order_id=order.id), "Withdraw offer" if order.status == 'offered' else "Cancel order", "link-button danger", confirm="Cancel this order?") }}
+    {% endif %}
+  </div>
+</section>
+
+{% if order.status == 'completed' %}
+<section class="card stack">
+  <h2>Review</h2>
+  {% if review and review.status == 'removed' %}
+    <p class="hint">A moderator removed the review for this order.</p>
+  {% elif review_form %}
+    <form method="post" action="{{ url_for('market.review_order', order_id=order.id) }}" novalidate>
+      {{ review_form.hidden_tag() }}
+      {{ field(review_form.rating) }}
+      {{ field(review_form.body) }}
+      {{ review_form.submit(class="button button-auto", value="Update review" if review else "Post review") }}
+    </form>
+  {% elif review %}
+    <p>{{ stars(review.rating) }} {{ review.body }}</p>
+  {% else %}
+    <p class="hint">The buyer hasn't left a review yet.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -26,10 +26,18 @@
     <p class="description">{{ listing.description }}</p>
 
     <div class="actions">
-      {% if current_user.role == 'buyer' and listing.status == 'active' %}
-        <a class="button button-auto" href="{{ url_for('market.conversation', listing_id=listing.id, buyer_id=current_user.id) }}">Message seller</a>
+      {% if current_user.role == 'buyer' and my_order %}
+        <a class="button button-auto" href="{{ url_for('market.order_detail', order_id=my_order.id) }}">{{ "View your offer" if my_order.status == 'offered' else "View your order" }}</a>
+      {% elif current_user.role == 'buyer' and listing.status == 'active' %}
+        <a class="button button-auto" href="{{ url_for('market.checkout', listing_id=listing.id) }}">Buy now</a>
+        <a class="button button-auto button-secondary" href="{{ url_for('market.make_offer', listing_id=listing.id) }}">Make an offer</a>
+      {% elif listing.status == 'pending' %}
+        <span class="hint">Sale pending. Someone has already ordered this item.</span>
       {% endif %}
-      {% if current_user.id == listing.seller_id and listing.status != 'removed' %}
+      {% if current_user.role == 'buyer' and listing.status == 'active' %}
+        <a href="{{ url_for('market.conversation', listing_id=listing.id, buyer_id=current_user.id) }}">Message seller</a>
+      {% endif %}
+      {% if current_user.id == listing.seller_id and listing.status == 'active' %}
         <a class="button button-auto" href="{{ url_for('seller.edit_listing', listing_id=listing.id) }}">Edit listing</a>
       {% endif %}
       {% if current_user.role in ('buyer', 'seller') and current_user.id != listing.seller_id %}

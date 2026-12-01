@@ -14,6 +14,7 @@
       <nav class="mainnav" aria-label="Main">
         <a href="{{ url_for('market.index') }}">Browse</a>
         {% if current_user.role in ('buyer', 'seller') %}<a href="{{ url_for('market.inbox') }}">Messages</a>{% endif %}
+        {% if current_user.role == 'buyer' %}<a href="{{ url_for('market.my_orders') }}">Orders</a>{% endif %}
         {% if current_user.role == 'seller' %}<a href="{{ url_for('seller.index') }}">Seller portal</a>{% endif %}
         {% if current_user.role == 'admin' %}<a href="{{ url_for('admin.index') }}">Admin portal</a>{% endif %}
         <a href="{{ url_for('settings.index') }}">Settings</a>

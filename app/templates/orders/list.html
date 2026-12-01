@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, status_badge, when %}
+{% block title %}{{ heading }} · Marketplace{% endblock %}
+{% block main_class %}content content-wide{% endblock %}
+{% block content %}
+{% if view == 'seller' %}
+  <div class="page-head"><h1 class="page-title">Seller portal</h1></div>
+  {% include "seller/_tabs.html" %}
+  {% if waiting %}<p class="flash flash-info">{{ waiting }} order{{ "" if waiting == 1 else "s" }} waiting on you.</p>{% endif %}
+{% else %}
+  <h1 class="page-title">{{ heading }}</h1>
+{% endif %}
+
+{% if orders %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Order</th><th>Item</th><th>{{ "Buyer" if view == 'seller' else "Seller" }}</th><th>Total</th><th>Status</th><th>Placed</th></tr></thead>
+      <tbody>
+        {% for o in orders %}
+          <tr>
+            <td><a href="{{ url_for('market.order_detail', order_id=o.id) }}">#{{ o.id }}</a></td>
+            <td>{{ o.listing.title }}{% if o.kind == 'offer' %} <span class="hint">offer</span>{% endif %}</td>
+            <td>{{ (o.buyer if view == 'seller' else o.seller).display_name }}</td>
+            <td>{{ money(o.total) }}</td>
+            <td>{{ status_badge(o.status) }}</td>
+            <td>{{ when(o.created_at) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="card empty">
+    {% if view == 'seller' %}<p>No sales yet. Orders and offers on your listings will show up here.</p>
+    {% else %}<p>You haven't bought anything yet. <a href="{{ url_for('market.index') }}">Browse listings</a>.</p>{% endif %}
+  </div>
+{% endif %}
+{% endblock %}

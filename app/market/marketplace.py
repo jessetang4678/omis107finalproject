@@ -5,7 +5,7 @@ from sqlalchemy import func, or_
 from app import db
 from app.decorators import role_chosen_required
 from app.market import market_bp as bp
-from app.market.forms import MarketFilterForm, MessageForm, ReportForm, ReviewForm
+from app.market.forms import MarketFilterForm, MessageForm, ReportForm
 from app.market.models import (
     Listing,
     ListingStatus,
@@ -15,6 +15,7 @@ from app.market.models import (
     Review,
     ReviewStatus,
 )
+from app.market.order_models import Order, OrderStatus
 from app.market.permissions import role_required
 from app.models import Role, User
 
@@ -41,7 +42,8 @@ def _get_visible_listing(listing_id):
 @role_chosen_required
 def index():
     form = MarketFilterForm(request.args)
-    query = Listing.query.filter(Listing.status == ListingStatus.ACTIVE)
+    # Pending listings stay visible, marked Pending, until the order completes or is cancelled.
+    query = Listing.query.filter(Listing.status.in_((ListingStatus.ACTIVE, ListingStatus.PENDING)))
 
     if form.validate():
         if form.q.data:
@@ -73,7 +75,21 @@ def index():
 @role_chosen_required
 def listing_detail(listing_id):
     listing = _get_visible_listing(listing_id)
-    return render_template("market/listing.html", listing=listing, seller_rating=_seller_rating(listing.seller_id))
+    my_order = None
+    if current_user.role == Role.BUYER:
+        # The buyer's newest open order or offer on this item, if any.
+        my_order = (
+            Order.query.filter(
+                Order.listing_id == listing.id,
+                Order.buyer_id == current_user.id,
+                Order.status.in_(OrderStatus.OPEN),
+            )
+            .order_by(Order.created_at.desc())
+            .first()
+        )
+    return render_template(
+        "market/listing.html", listing=listing, seller_rating=_seller_rating(listing.seller_id), my_order=my_order
+    )
 
 
 @bp.route("/listings/<int:listing_id>/image")
@@ -97,17 +113,6 @@ def _seller_rating(seller_id):
     return {"average": round(float(avg), 1) if avg else None, "count": count}
 
 
-def _buyer_has_contacted(buyer_id, seller_id):
-    """A buyer can review a seller only after messaging them about a listing."""
-    return (
-        db.session.query(Message.id)
-        .join(Listing, Message.listing_id == Listing.id)
-        .filter(Message.sender_id == buyer_id, Message.buyer_id == buyer_id, Listing.seller_id == seller_id)
-        .first()
-        is not None
-    )
-
-
 def _get_seller(seller_id):
     seller = db.get_or_404(User, seller_id)
     if seller.role != Role.SELLER:
@@ -129,56 +134,13 @@ def seller_profile(seller_id):
         reviews_q = reviews_q.filter_by(status=ReviewStatus.ACTIVE)
     reviews = reviews_q.order_by(Review.created_at.desc()).all()
 
-    review_form = None
-    review_blocked_reason = None
-    my_review = None
-    if current_user.role == Role.BUYER:
-        my_review = Review.query.filter_by(seller_id=seller.id, buyer_id=current_user.id).first()
-        if my_review and my_review.status == ReviewStatus.REMOVED:
-            review_blocked_reason = "A moderator removed your review of this seller."
-        elif not _buyer_has_contacted(current_user.id, seller.id):
-            review_blocked_reason = "Message this seller about one of their listings before leaving a review."
-        else:
-            review_form = ReviewForm(obj=my_review) if my_review else ReviewForm()
-
     return render_template(
         "market/seller.html",
         seller=seller,
         listings=listings,
         reviews=reviews,
         rating=_seller_rating(seller.id),
-        review_form=review_form,
-        review_blocked_reason=review_blocked_reason,
-        my_review=my_review,
     )
-
-
-@bp.route("/sellers/<int:seller_id>/review", methods=["POST"])
-@role_required(Role.BUYER)
-def save_review(seller_id):
-    seller = _get_seller(seller_id)
-    form = ReviewForm()
-    if not form.validate_on_submit():
-        flash("Pick a rating and write a review.", "error")
-        return redirect(url_for("market.seller_profile", seller_id=seller.id))
-
-    if not _buyer_has_contacted(current_user.id, seller.id):
-        abort(403)
-
-    review = Review.query.filter_by(seller_id=seller.id, buyer_id=current_user.id).first()
-    if review and review.status == ReviewStatus.REMOVED:
-        abort(403)
-    if review is None:
-        review = Review(seller_id=seller.id, buyer_id=current_user.id)
-        db.session.add(review)
-        message = "Review posted."
-    else:
-        message = "Review updated."
-    review.rating = form.rating.data
-    review.body = form.body.data
-    db.session.commit()
-    flash(message, "success")
-    return redirect(url_for("market.seller_profile", seller_id=seller.id))
 
 
 # ---------- Messages ----------

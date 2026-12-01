@@ -5,6 +5,7 @@ from app import db
 from app.market import seller_bp as bp
 from app.market.forms import ListingForm
 from app.market.models import Listing, ListingStatus, Message, Report
+from app.market.order_models import Order
 from app.market.permissions import role_required
 from app.models import Role
 
@@ -73,6 +74,9 @@ def edit_listing(listing_id):
     if listing.status == ListingStatus.REMOVED:
         flash("A moderator removed this listing, so it can't be edited.", "error")
         return redirect(url_for("seller.index"))
+    if listing.status != ListingStatus.ACTIVE:
+        flash("This listing has an order, so it can't be edited.", "error")
+        return redirect(url_for("seller.index"))
 
     form = ListingForm(obj=listing, require_photo=False)
     if form.validate_on_submit():
@@ -89,29 +93,18 @@ def edit_listing(listing_id):
     return render_template("seller/listing_form.html", form=form, listing=listing)
 
 
-@bp.route("/listings/<int:listing_id>/status", methods=["POST"])
-@role_required(Role.SELLER)
-def toggle_sold(listing_id):
-    listing = _own_listing(listing_id)
-    if listing.status == ListingStatus.REMOVED:
-        abort(403)
-    listing.status = ListingStatus.ACTIVE if listing.status == ListingStatus.SOLD else ListingStatus.SOLD
-    db.session.commit()
-    flash("Marked as sold." if listing.status == ListingStatus.SOLD else "Listing is active again.", "success")
-    return redirect(url_for("seller.index"))
-
-
 @bp.route("/listings/<int:listing_id>/delete", methods=["POST"])
 @role_required(Role.SELLER)
 def delete_listing(listing_id):
     listing = _own_listing(listing_id)
-    # Keep listings that have messages or reports so the history stays intact for moderators.
+    # Keep listings that have messages, reports or orders so the history stays intact.
     has_history = (
         Message.query.filter_by(listing_id=listing.id).first() is not None
         or Report.query.filter_by(listing_id=listing.id).first() is not None
+        or Order.query.filter_by(listing_id=listing.id).first() is not None
     )
     if has_history or listing.status == ListingStatus.REMOVED:
-        flash("This listing has messages or reports attached, so it can't be deleted. Mark it as sold instead.", "error")
+        flash("This listing has messages, reports or orders attached, so it can't be deleted.", "error")
         return redirect(url_for("seller.index"))
     db.session.delete(listing)
     db.session.commit()

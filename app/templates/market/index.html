@@ -28,7 +28,7 @@
           <li class="listing-card">
             <a href="{{ url_for('market.listing_detail', listing_id=listing.id) }}">
               <img src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="" loading="lazy">
-              <span class="listing-price">{{ money(listing.price) }}</span>
+              <span class="listing-price">{{ money(listing.price) }}{% if listing.status == 'pending' %} <span class="badge badge-pending">Pending</span>{% endif %}</span>
               <span class="listing-title">{{ listing.title }}</span>
               <span class="listing-meta">{{ listing.location }} · {{ shipping(listing) }}</span>
             </a>

@@ -30,6 +30,7 @@ CATEGORY_LABELS = dict(CATEGORIES)
 
 class ListingStatus:
     ACTIVE = "active"
+    PENDING = "pending"  # an order is open; nobody else can buy it
     SOLD = "sold"
     REMOVED = "removed"  # removed by an admin; the seller can't bring it back
 
@@ -89,11 +90,13 @@ class ReviewStatus:
 
 class Review(db.Model):
     __tablename__ = "reviews"
-    __table_args__ = (db.UniqueConstraint("seller_id", "buyer_id", name="uq_review_once_per_seller"),)
+    # One review per completed order. Reviews written before orders existed keep order_id empty.
+    __table_args__ = (db.UniqueConstraint("order_id", name="uq_review_once_per_order"),)
 
     id = db.Column(db.Integer, primary_key=True)
     seller_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     buyer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    order_id = db.Column(db.Integer, db.ForeignKey("orders.id"), nullable=True)
     rating = db.Column(db.Integer, nullable=False)
     body = db.Column(db.Text, nullable=False)
     status = db.Column(db.String(10), nullable=False, default=ReviewStatus.ACTIVE)
@@ -102,6 +105,7 @@ class Review(db.Model):
 
     seller = db.relationship(User, foreign_keys=[seller_id])
     buyer = db.relationship(User, foreign_keys=[buyer_id])
+    order = db.relationship("Order")
 
 
 REPORT_REASONS = [

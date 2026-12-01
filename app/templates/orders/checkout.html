@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money %}
+{% block title %}Checkout · Marketplace{% endblock %}
+{% block main_class %}content content-medium{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('market.listing_detail', listing_id=listing.id) }}">Back to listing</a></p>
+<section class="card stack">
+  <h1>Checkout</h1>
+  <div class="order-item">
+    <img class="thumb" src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="">
+    <div>
+      <p><strong>{{ listing.title }}</strong></p>
+      <p class="hint">Sold by {{ listing.seller.display_name }} · {{ listing.location }}</p>
+    </div>
+  </div>
+  <dl class="facts order-summary">
+    <dt>Item</dt><dd>{{ money(listing.price) }}</dd>
+    <dt>Shipping</dt><dd>{{ money(shipping) if shipping else "Free" }}</dd>
+    <dt>Total</dt><dd><strong>{{ money(total) }}</strong></dd>
+  </dl>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    <button type="submit" class="button">Place order</button>
+  </form>
+  <p class="hint demo-note">Demo payment, no card is charged. Your order gets a simulated payment reference.</p>
+</section>
+{% endblock %}

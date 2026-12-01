@@ -178,13 +178,6 @@ def test_seller_cannot_edit_others_listing(app, users, listing_id):
     assert c.post(f"/seller/listings/{listing_id}/delete").status_code == 404
 
 
-def test_sold_listing_hidden_from_marketplace(app, users, listing_id):
-    client_for(app, "sam").post(f"/seller/listings/{listing_id}/status")
-    assert b"Desk lamp" not in client_for(app, "bob").get("/marketplace").data
-
-
-# ---------- Messages ----------
-
 def test_conversation_privacy(app, users, listing_id):
     bob = client_for(app, "bob")
     bob.post(f"/messages/{listing_id}/{users['buyer']}", data={"body": "Is this available?"})
@@ -210,22 +203,7 @@ def test_empty_message_rejected(app, users, listing_id):
         assert Message.query.count() == 0
 
 
-# ---------- Reviews ----------
-
-def test_review_requires_contact_and_one_per_seller(app, users, listing_id):
-    bob = client_for(app, "bob")
-    assert bob.post(f"/sellers/{users['seller']}/review", data={"rating": "5", "body": "Great"}).status_code == 403
-    bob.post(f"/messages/{listing_id}/{users['buyer']}", data={"body": "Hi"})
-    bob.post(f"/sellers/{users['seller']}/review", data={"rating": "5", "body": "Great"})
-    bob.post(f"/sellers/{users['seller']}/review", data={"rating": "3", "body": "Okay actually"})
-    with app.app_context():
-        review = Review.query.one()
-        assert review.rating == 3
-
-
-def test_seller_cannot_review(app, users):
-    resp = client_for(app, "sue").post(f"/sellers/{users['seller']}/review", data={"rating": "1", "body": "Bad"})
-    assert resp.status_code == 403
+# Review tests live in tests/test_orders.py, since reviews now come from completed orders.
 
 
 # ---------- Reports and moderation ----------
@@ -297,18 +275,6 @@ def test_warning_shows_banner_until_acknowledged(app, users):
         warning_id = ModerationAction.query.one().id
     bob.post(f"/settings/warnings/{warning_id}/acknowledge")
     assert b"A moderator warned you" not in bob.get("/marketplace").data
-
-
-def test_admin_removes_review(app, users, listing_id):
-    bob = client_for(app, "bob")
-    bob.post(f"/messages/{listing_id}/{users['buyer']}", data={"body": "Hi"})
-    bob.post(f"/sellers/{users['seller']}/review", data={"rating": "1", "body": "Fake review"})
-    with app.app_context():
-        review_id = Review.query.one().id
-    client_for(app, "ada").post(f"/admin/reviews/{review_id}/remove")
-    with app.app_context():
-        assert db.session.get(Review, review_id).status == ReviewStatus.REMOVED
-    assert b"Fake review" not in client_for(app, "bea").get(f"/sellers/{users['seller']}").data
 
 
 def test_admin_notes_saved(app, users):

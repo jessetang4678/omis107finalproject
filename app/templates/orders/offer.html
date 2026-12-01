@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "auth/_field.html" import field %}
+{% from "_macros.html" import money, shipping %}
+{% block title %}Make an offer · Marketplace{% endblock %}
+{% block main_class %}content content-medium{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('market.listing_detail', listing_id=listing.id) }}">Back to listing</a></p>
+<section class="card stack">
+  <h1>Make an offer</h1>
+  <p><strong>{{ listing.title }}</strong> is listed at {{ money(listing.price) }} <span class="hint">{{ shipping(listing) }}</span></p>
+  <p class="hint">Offer below the listed price. The seller can accept or decline. If they accept, the item is reserved for you.</p>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.amount) }}
+    {{ form.submit(class="button") }}
+  </form>
+</section>
+{% endblock %}
