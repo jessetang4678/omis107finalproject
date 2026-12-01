@@ -185,7 +185,7 @@ class ReportResolveForm(FlaskForm):
         ],
     )
     ban_days = IntegerField("Ban length in days", validators=[Optional(), NumberRange(min=1, max=365)])
-    remove_content = BooleanField("Also remove the reported listing or review")
+    remove_content = BooleanField("Also remove the reported listing, review, or message")
     note = TextAreaField(
         "Reason and notes", filters=[_strip], validators=[DataRequired(), Length(max=2000)],
         description="Saved as a moderation note. For warnings and bans it's also shown to the user as the reason.",

@@ -123,6 +123,13 @@ Every rule below is checked on the server, not just hidden in the page.
   stay hidden too.
 - A message can carry one photo (for example, "the item arrived damaged"). Only
   the buyer and seller in that conversation, plus admins, can open it.
+- Users can report a single message from the other person in a conversation
+  they're part of. When an admin removes a message (from a report, or directly
+  with "Remove message"), both people see "This message was removed by a
+  moderator." instead of its text and photo. Admins still see the original.
+- "Remove the reported content only" is offered only when a report points at a
+  listing, review, or message, so a report can't be closed as if content were
+  removed when there was none.
 - A report can carry up to 3 evidence photos. Only admins can open them; not
   even the reporter can view them afterwards.
 - Moderation notes are only ever shown to admins.
@@ -218,9 +225,9 @@ tests/                  pytest suite
 | `listings` | Item details, status (active / pending / sold / removed). Older listings may still hold their photo here until moved | The seller |
 | `listing_photos` | Each photo's name in the bucket, type, and order (first = cover) | The seller |
 | `report_photos` | Evidence photos attached to a report (name in the bucket, type, order) | The reporter; seen only by admins |
-| `messages` | One message, with an optional photo (its name in the bucket); a conversation is a listing plus a buyer | Buyer and seller of that conversation |
+| `messages` | One message, with an optional photo (its name in the bucket) and when/by whom it was removed; a conversation is a listing plus a buyer | Buyer and seller of that conversation |
 | `reviews` | Rating and text, one per completed order, status (active / removed) | The buyer who wrote it |
-| `reports` | Reporter, reported user, optional listing or review, reason, status | The reporter; handled by admins |
+| `reports` | Reporter, reported user, optional listing, review, or message, reason, status | The reporter; handled by admins |
 | `moderation_actions` | Warnings, bans, unbans, with expiry and admin | Admins |
 | `moderation_notes` | Private admin notes on a user | Admins |
 | `orders` | Buyer, seller, listing, copied prices, status, simulated payment reference | Buyer and seller of that order |
@@ -336,6 +343,7 @@ accounts:
 | Listings | Create and browse; invalid input rejected; search and filters; sold listings hidden; a seller can't edit another seller's listing |
 | Photos | Up to 5 photos stored in order; over 5 or one fake image rejects the upload; a failed upload leaves nothing behind; edit adds and removes photos but can't remove the last; can't remove another listing's photo; deleting a listing deletes its photos; removed listings' photos hidden from buyers; old database photos still show and move once (Cloud Storage is faked in tests) |
 | Message and report photos | A message photo is visible to the conversation's buyer and seller and admins, but not to other buyers or sellers; a photo URL must match its conversation; reports take up to 3 photos, viewable only by admins (not the reporter or the reported user); fake images and failed uploads leave no message or report behind |
+| Message moderation | Report link only on the other person's messages; can't report a message you can't see or one not sent by the reported user; "content only" and "remove content" hide the message for both people while admins still see it; a removed message's photo is hidden too; direct removal is admin-only and leaves a moderation note; "content only" isn't offered when a report has nothing to remove |
 | Messaging | Another user can't read a conversation; sellers can't start one; empty messages rejected |
 | Orders | Checkout copies prices and gives a simulated payment reference; a second buyer can't buy a pending item; offers must be below the price; accepting one offer declines the rest; steps rejected out of order or by the wrong person; cancel relists the item; can't cancel after shipping; order pages and history are private; admin removal cancels open orders |
 | Reviews | Only after a completed order, once per order; only that buyer can review; admins can remove reviews and removed reviews can't be rewritten |
