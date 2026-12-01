@@ -64,6 +64,20 @@ def test_gallery_upload_stores_photos_in_order(app, users):
     assert all(f"/listings/{listing_id}/photos/{pid}" in page for pid, _ in photos)
 
 
+def test_listing_page_opens_photos_in_a_popup(app, users):
+    new_listing(client_for(app, "sam"), "one", "two")
+    listing_id, photos = only_listing(app)
+    page = client_for(app, "bob").get(f"/listings/{listing_id}").data.decode()
+    assert '<dialog class="lightbox" id="photo-viewer"' in page
+    assert "js/gallery.js" in page
+    assert 'target="_blank"' not in page, "photos no longer open in a new tab"
+    # The cover plus one link per thumbnail, each pointing at the full-size photo.
+    assert page.count("data-gallery-photo") == 3
+    for photo_id, _ in photos:
+        assert f'href="/listings/{listing_id}/photos/{photo_id}" data-gallery-photo' in page
+    assert client_for(app, "bob").get("/static/js/gallery.js").status_code == 200
+
+
 def test_more_than_five_photos_rejected(app, users):
     r = new_listing(client_for(app, "sam"), "1", "2", "3", "4", "5", "6")
     assert b"up to 5 photos" in r.data
@@ -202,7 +216,10 @@ def old_listing(app, users):
 
 
 def test_old_database_photo_still_shows(app, users, old_listing):
-    assert client_for(app, "bob").get(f"/listings/{old_listing}/image").data == png("old")
+    bob = client_for(app, "bob")
+    assert bob.get(f"/listings/{old_listing}/image").data == png("old")
+    page = bob.get(f"/listings/{old_listing}").data.decode()
+    assert f'href="/listings/{old_listing}/image" data-gallery-photo' in page  # popup works for it too
 
 
 def test_move_command_copies_old_photos_once(app, users, old_listing):

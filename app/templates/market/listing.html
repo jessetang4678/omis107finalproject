@@ -5,18 +5,34 @@
 {% block content %}
 <p><a href="{{ url_for('market.index') }}">Back to listings</a></p>
 <article class="listing-detail">
+  {#- Links with data-gallery-photo open in the photo viewer below (static/js/gallery.js).
+      Without JavaScript they still work as plain links to the full-size photo. #}
+  {% set cover_url = url_for('market.listing_photo', listing_id=listing.id, photo_id=listing.photos[0].id)
+                     if listing.photos else url_for('market.listing_image', listing_id=listing.id) %}
   <div class="gallery">
-    <img class="listing-photo" src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="Photo of {{ listing.title }}">
+    <a href="{{ cover_url }}" data-gallery-photo data-alt="Photo 1 of {{ listing.title }}" aria-label="View photos full size">
+      <img class="listing-photo" src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="Photo of {{ listing.title }}">
+    </a>
     {% if listing.photos|length > 1 %}
       <ul class="photo-thumbs" aria-label="More photos">
         {% for photo in listing.photos %}
-          <li><a href="{{ url_for('market.listing_photo', listing_id=listing.id, photo_id=photo.id) }}" target="_blank" rel="noopener">
+          <li><a href="{{ url_for('market.listing_photo', listing_id=listing.id, photo_id=photo.id) }}" data-gallery-photo data-alt="Photo {{ loop.index }} of {{ listing.title }}">
             <img src="{{ url_for('market.listing_photo', listing_id=listing.id, photo_id=photo.id) }}" alt="Photo {{ loop.index }} of {{ listing.title }}" loading="lazy">
           </a></li>
         {% endfor %}
       </ul>
     {% endif %}
   </div>
+
+  <dialog class="lightbox" id="photo-viewer" aria-label="Photo viewer">
+    <div class="lightbox-body">
+      <button type="button" class="lightbox-close" aria-label="Close">&times;</button>
+      <button type="button" class="lightbox-nav lightbox-prev" aria-label="Previous photo">&#8249;</button>
+      <img class="lightbox-photo" src="" alt="">
+      <button type="button" class="lightbox-nav lightbox-next" aria-label="Next photo">&#8250;</button>
+      <p class="lightbox-count" aria-live="polite"></p>
+    </div>
+  </dialog>
   <div class="card stack">
     {% if listing.status != 'active' %}{{ status_badge(listing.status) }}{% endif %}
     <h1>{{ listing.title }}</h1>
@@ -71,4 +87,8 @@
     {% endif %}
   </div>
 </article>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/gallery.js') }}" defer></script>
 {% endblock %}

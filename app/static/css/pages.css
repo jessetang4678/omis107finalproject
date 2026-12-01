@@ -75,6 +75,26 @@ select.input { background: #fff; }
 .photo-thumbs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .photo-thumbs img { width: 88px; height: 88px; object-fit: cover; border-radius: 6px; display: block; background: #eaeef2; }
 .photo-thumbs label { display: block; font-size: 0.85rem; margin-top: 0.25rem; }
+.gallery a[data-gallery-photo] { display: block; cursor: zoom-in; }
+
+/* Photo viewer (listing page). The dialog fills the screen; clicking its empty
+   area closes it, so only the photo and buttons are "inside". */
+.lightbox { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; background: transparent; }
+.lightbox::backdrop { background: rgba(0, 0, 0, 0.85); }
+.lightbox-body { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.lightbox-photo { max-width: calc(100vw - 8rem); max-height: calc(100vh - 6rem); object-fit: contain; border-radius: 6px; background: #111; }
+.lightbox button { position: absolute; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.9); color: #111; cursor: pointer; line-height: 1; }
+.lightbox button:hover, .lightbox button:focus-visible { background: #fff; outline: 2px solid #fff; outline-offset: 2px; }
+.lightbox-close { top: 1rem; right: 1rem; width: 2.5rem; height: 2.5rem; font-size: 1.75rem; }
+.lightbox-nav { top: 50%; transform: translateY(-50%); width: 3rem; height: 3rem; font-size: 2.25rem; }
+.lightbox-prev { left: 1rem; }
+.lightbox-next { right: 1rem; }
+.lightbox-count { position: absolute; bottom: 1rem; left: 0; right: 0; margin: 0; text-align: center; color: #fff; }
+@media (max-width: 640px) {
+  .lightbox-photo { max-width: calc(100vw - 2rem); max-height: calc(100vh - 8rem); }
+  .lightbox-nav { top: auto; bottom: 0.75rem; transform: none; }
+}
+
 .photo-manage { border: 1px solid #e3e5e8; border-radius: 8px; padding: 0.75rem; }
 .photo-manage legend { padding: 0 0.25rem; font-weight: 600; }
 
