@@ -1,5 +1,5 @@
 from flask import abort, flash, redirect, render_template, request, url_for
-from flask_login import current_user
+from flask_login import current_user, login_user
 
 from app import db
 from app.decorators import role_chosen_required
@@ -27,7 +27,10 @@ def index():
         else:
             current_user.set_password(password_form.new_password.data)
             db.session.commit()
-            flash("Password changed.", "success")
+            # The new password changes the session token, which logs out every
+            # other session. Log this one back in so it gets the new token.
+            login_user(current_user._get_current_object())
+            flash("Password changed. Any other devices have been logged out.", "success")
             return redirect(url_for("settings.index"))
 
     if request.method == "GET":

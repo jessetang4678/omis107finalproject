@@ -18,7 +18,9 @@
 {% endmacro %}
 
 {% macro post_button(action, label, cls="link-button", confirm=None) %}
-  <form method="post" action="{{ action }}" class="inline-form"{% if confirm %} onsubmit="return confirm('{{ confirm }}')"{% endif %}>
+  {#- tojson makes the text a safe JavaScript string (quotes like "can't" included).
+      Its output uses double quotes, so the attribute must use single quotes. #}
+  <form method="post" action="{{ action }}" class="inline-form"{% if confirm %} onsubmit='return confirm({{ confirm|tojson }})'{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button type="submit" class="{{ cls }}">{{ label }}</button>
   </form>
