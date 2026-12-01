@@ -60,7 +60,7 @@ removed listings don't appear.
 
 **Selling an item**
 1. A seller creates a listing with a title, description, price, optional
-   shipping fee, location, category, and a photo.
+   shipping fee, location, category, and up to 5 photos (the first is the cover).
 2. Buyers find it in the marketplace and open a conversation from the listing page.
 3. The seller replies in that conversation. Sellers can't start conversations.
 4. The buyer either clicks **Buy now** and places the order at the listed price
@@ -117,7 +117,10 @@ Every rule below is checked on the server, not just hidden in the page.
 - Users can't report themselves or admins, and a duplicate open report is ignored.
 - Admins can't moderate other admins.
 - Listing photos must be real JPG, PNG, or WebP files of 2 MB or less, checked by
-  the file's contents, not its name.
+  the file's contents, not its name. A listing has 1 to 5 photos.
+- The photo bucket is private. Photos are only served through the app, which
+  applies the listing's visibility rules first, so a removed listing's photos
+  stay hidden too.
 - Moderation notes are only ever shown to admins.
 - Five wrong passwords for one username within 15 minutes lock that username
   for the rest of the window.
@@ -134,9 +137,13 @@ Browser ──HTTPS──▶ Google Cloud Run ──▶ gunicorn ──▶ Flask
 - **Cloud Run** builds a container from this repository (`gcloud run deploy --source .`)
   and starts it with the command in `Procfile`. Its disk is temporary, so nothing is
   stored there.
-- **Neon PostgreSQL** holds all data, including listing photos. Because the data
+- **Neon PostgreSQL** holds all data except photo files. Because the data
   lives outside the container, redeploying never erases accounts, listings, or
   messages.
+- **Google Cloud Storage** holds listing photos in a private bucket
+  (`omis107-marketplace-photos`, plus `-dev` for development). The database
+  keeps only each photo's name in the bucket, which keeps it small. Cloud Run
+  reaches the bucket with its service account, so there's no key to manage.
 - **Flask-Migrate** (Alembic) changes the database schema. Each change is a
   versioned file in `migrations/versions/`. A new deploy can't drop or reset
   tables; schema changes only happen when someone runs `flask db upgrade`.
@@ -149,6 +156,7 @@ config.py               settings, read from environment variables / .env
 app/__init__.py         app factory: database, migrations, login, CSRF, blueprints, security headers
 app/models.py           User model, roles, session tokens, failed logins
 app/ai.py               Claude API call for AI search (structured JSON output)
+app/storage.py          photo storage: Cloud Storage bucket, local folder, or in-memory for tests
 app/decorators.py       @role_chosen_required: login + chosen role
 app/auth/               sign up, log in (with lockout), log out, role picker
 app/main/               index redirect
@@ -202,7 +210,8 @@ tests/                  pytest suite
 | Table | Holds | Owner |
 |---|---|---|
 | `users` | Username (unique, case-insensitive), display name, password hash, role | The user |
-| `listings` | Item details, photo, status (active / pending / sold / removed) | The seller |
+| `listings` | Item details, status (active / pending / sold / removed). Older listings may still hold their photo here until moved | The seller |
+| `listing_photos` | Each photo's name in the bucket, type, and order (first = cover) | The seller |
 | `messages` | One message; a conversation is a listing plus a buyer | Buyer and seller of that conversation |
 | `reviews` | Rating and text, one per completed order, status (active / removed) | The buyer who wrote it |
 | `reports` | Reporter, reported user, optional listing or review, reason, status | The reporter; handled by admins |
@@ -238,6 +247,7 @@ Set these in `.env` locally. `.env` is ignored by Git and never committed;
 | `DEV_DATABASE_URL` | Neon **development** database. Used locally; takes priority over `DATABASE_URL` when set |
 | `DATABASE_URL` | Neon **production** database. The only database URL Cloud Run is given |
 | `ANTHROPIC_API_KEY` | Claude API key for AI search. Without it, AI search shows a friendly "unavailable" message |
+| `GCS_BUCKET` | Photo bucket: `omis107-marketplace-photos-dev` locally, `omis107-marketplace-photos` on Cloud Run. Not a secret. Leave it unset locally to keep photos in `instance/photos`. Using the bucket locally needs `gcloud auth application-default login` once |
 
 Neon's `postgresql://` URLs can be pasted as-is; `config.py` switches them to the
 `psycopg` driver. With no database URL set, the app falls back to a local SQLite
@@ -286,12 +296,24 @@ Google Cloud project: `omis107-marketplace`, region `us-central1`, service
    `anthropic-api-key`) and handed to Cloud Run by name, so they're never typed,
    committed, or visible in the service's settings:
    ```bash
-   gcloud run deploy marketplace --project omis107-marketplace --source . --region us-central1 --allow-unauthenticated --set-secrets "SECRET_KEY=secret-key:latest,DATABASE_URL=database-url:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest"
+   gcloud run deploy marketplace --project omis107-marketplace --source . --region us-central1 --allow-unauthenticated --set-secrets "SECRET_KEY=secret-key:latest,DATABASE_URL=database-url:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest" --update-env-vars GCS_BUCKET=omis107-marketplace-photos
+   ```
+3. **Move old photos** (only needed once, after the deploy that introduced the
+   bucket). Copies any photo still stored in the database into the bucket; safe
+   to run again:
+   ```bash
+   DEV_DATABASE_URL= GCS_BUCKET=omis107-marketplace-photos flask move-photos-to-gcs
    ```
 
 `.gcloudignore` keeps `.env`, `.git`, and the virtual environment out of the
 uploaded source. On Cloud Run the app refuses to start without a real
-`SECRET_KEY`.
+`SECRET_KEY` or without `GCS_BUCKET` (photos saved to Cloud Run's temporary disk
+would be lost on the next deploy).
+
+**One-time bucket setup** (already done for this project): enable the Storage
+API, create both buckets with uniform access and public access prevention, and
+give the Cloud Run service account (`<project number>-compute@developer.gserviceaccount.com`)
+the `roles/storage.objectUser` role on the production bucket.
 
 ## Testing
 
@@ -306,6 +328,7 @@ accounts:
 | Role gate | Can't skip choosing a role, even after logging out and back in; invalid role rejected; role can't be changed |
 | Access control | Every page requires login; seller portal is seller-only; admin portal is admin-only; buyers can't create listings |
 | Listings | Create and browse; invalid input rejected; search and filters; sold listings hidden; a seller can't edit another seller's listing |
+| Photos | Up to 5 photos stored in order; over 5 or one fake image rejects the upload; a failed upload leaves nothing behind; edit adds and removes photos but can't remove the last; can't remove another listing's photo; deleting a listing deletes its photos; removed listings' photos hidden from buyers; old database photos still show and move once (Cloud Storage is faked in tests) |
 | Messaging | Another user can't read a conversation; sellers can't start one; empty messages rejected |
 | Orders | Checkout copies prices and gives a simulated payment reference; a second buyer can't buy a pending item; offers must be below the price; accepting one offer declines the rest; steps rejected out of order or by the wrong person; cancel relists the item; can't cancel after shipping; order pages and history are private; admin removal cancels open orders |
 | Reviews | Only after a completed order, once per order; only that buyer can review; admins can remove reviews and removed reviews can't be rewritten |
@@ -366,13 +389,16 @@ one after deploying.
 - Payment is simulated. There are no real payments, refunds after shipping, or
   shipment tracking.
 - Reviews written before orders existed are kept, with no order attached.
-- Each listing has one photo, stored in the database.
 - Location filtering matches text, so "San Jose" finds listings in San Jose, but
   there's no distance search.
 - Messages don't update live; refresh the page to see new replies.
-- Photos are stored in the database. Moving them to Google Cloud Storage would
-  shrink the database and let the browser load images directly; it was left as
-  future work.
+- Photos are served through the app rather than straight from the bucket, so
+  permission checks still apply. Signed URLs would let browsers download
+  directly from Cloud Storage, at the cost of extra IAM setup.
+- The database copies of photos from before the move are kept as a fallback
+  until `flask move-photos-to-gcs --clear-db-copies` is run.
+- Photos can't be reordered; to change the cover, remove photos in front of it.
+- Buyers can't attach photos to messages or reports yet.
 - The login lockout is per username, so someone who knows a username can lock
   that person out for 15 minutes by guessing wrong. We accepted this over
   allowing unlimited guesses. Locking by IP address isn't reliable behind Cloud
@@ -391,6 +417,8 @@ pull requests, line comments led to fix commits before merging.
   Flask-Migrate migrations, Secret Manager for the secret key, database URL,
   and Claude API key.
 - AI search with Claude, including the hourly limit and its tests.
+- Listing photos moved to a private Google Cloud Storage bucket, with galleries
+  of up to 5 photos per listing.
 - README rewrite.
 - AI-assisted security review: the seven fixes, their tests, and the redeploy.
 

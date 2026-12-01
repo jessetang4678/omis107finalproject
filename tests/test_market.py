@@ -55,7 +55,7 @@ def listing_data(**overrides):
         "price": "25.00",
         "shipping_fee": "",
         "location": "San Jose, CA",
-        "photo": (io.BytesIO(PNG), "lamp.png"),
+        "new_photos": (io.BytesIO(PNG), "lamp.png"),
     }
     data.update(overrides)
     return data
@@ -150,7 +150,7 @@ def test_listing_validation(app, users):
     c = client_for(app, "sam")
     resp = create_listing(c, title="", price="-5")
     assert resp.status_code == 200
-    fake = create_listing(c, photo=(io.BytesIO(b"not an image"), "evil.png"))
+    fake = create_listing(c, new_photos=(io.BytesIO(b"not an image"), "evil.png"))
     assert b"isn&#39;t a valid" in fake.data
     with app.app_context():
         assert Listing.query.count() == 0
@@ -159,9 +159,9 @@ def test_listing_validation(app, users):
 def test_filters_and_search(app, users):
     c = client_for(app, "sam")
     create_listing(c, title="Road bike", category="sports", price="300", shipping_fee="20",
-                   photo=(io.BytesIO(PNG), "a.png"))
+                   new_photos=(io.BytesIO(PNG), "a.png"))
     create_listing(c, title="Paperback novel", category="books", price="5", location="Oakland, CA",
-                   photo=(io.BytesIO(PNG), "b.png"))
+                   new_photos=(io.BytesIO(PNG), "b.png"))
     buyer = client_for(app, "bob")
     assert b"Road bike" not in buyer.get("/marketplace?q=novel").data
     assert b"Paperback novel" in buyer.get("/marketplace?category=books").data

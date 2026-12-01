@@ -15,12 +15,24 @@
       {{ field(form.shipping_fee) }}
     </div>
     {{ field(form.location) }}
-    {% if listing %}
-      <p class="hint">Current photo:</p>
+    {% if listing and listing.photos %}
+      <fieldset class="photo-manage">
+        <legend>Current photos</legend>
+        <ul class="photo-thumbs">
+          {% for photo in listing.photos %}
+            <li>
+              <img src="{{ url_for('market.listing_photo', listing_id=listing.id, photo_id=photo.id) }}" alt="Photo {{ loop.index }} of {{ listing.title }}">
+              <label><input type="checkbox" name="remove_photo" value="{{ photo.id }}"> Remove{% if loop.first %} (cover){% endif %}</label>
+            </li>
+          {% endfor %}
+        </ul>
+      </fieldset>
+    {% elif listing %}
+      <p class="hint">Current photo (uploading new photos replaces it):</p>
       <img class="thumb" src="{{ url_for('market.listing_image', listing_id=listing.id) }}" alt="Current photo of {{ listing.title }}">
     {% endif %}
-    {{ field(form.photo) }}
-    <small class="hint">JPG, PNG, or WebP, up to 2 MB.{% if listing %} Leave empty to keep the current photo.{% endif %}</small>
+    {{ field(form.new_photos) }}
+    <small class="hint">JPG, PNG, or WebP, up to 2 MB each, up to {{ max_photos }} photos in total. The first photo is the cover.{% if listing %} New photos are added after the current ones.{% endif %}</small>
     {{ form.submit(class="button", value="Save changes" if listing else "Publish listing") }}
   </form>
 </section>
