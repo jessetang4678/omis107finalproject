@@ -57,7 +57,7 @@ def listing_id(app, users):
         data={
             "title": "Desk lamp", "description": "Works great.", "category": "home",
             "price": "40.00", "shipping_fee": "5.00", "location": "San Jose, CA",
-            "photo": (io.BytesIO(PNG), "lamp.png"),
+            "new_photos": (io.BytesIO(PNG), "lamp.png"),
         },
         content_type="multipart/form-data",
     )

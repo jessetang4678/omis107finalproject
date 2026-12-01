@@ -46,10 +46,11 @@ class Listing(db.Model):
     shipping_fee = db.Column(db.Numeric(10, 2), nullable=True)
     location = db.Column(db.String(100), nullable=False)
     category = db.Column(db.String(30), nullable=False, index=True)
-    # Images are stored in the database because Cloud Run's disk is wiped on
-    # every deploy, so files saved there would disappear.
-    image_data = db.Column(db.LargeBinary, nullable=False)
-    image_mimetype = db.Column(db.String(30), nullable=False)
+    # Old photo storage, from before photos moved to Cloud Storage (see
+    # ListingPhoto). Only listings created before the move still use it, until
+    # `flask move-photos-to-gcs` copies their photo into the bucket.
+    image_data = db.Column(db.LargeBinary, nullable=True)
+    image_mimetype = db.Column(db.String(30), nullable=True)
     status = db.Column(db.String(10), nullable=False, default=ListingStatus.ACTIVE, index=True)
     removed_reason = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
@@ -64,6 +65,29 @@ class Listing(db.Model):
     @property
     def total_price(self):
         return self.price + (self.shipping_fee or 0)
+
+    @property
+    def photo_count(self):
+        return len(self.photos) or (1 if self.image_data else 0)
+
+
+class ListingPhoto(db.Model):
+    """One photo of a listing. The image itself is in the Cloud Storage bucket;
+    this row holds only its name there. The lowest position is the cover."""
+
+    __tablename__ = "listing_photos"
+
+    id = db.Column(db.Integer, primary_key=True)
+    listing_id = db.Column(db.Integer, db.ForeignKey("listings.id"), nullable=False, index=True)
+    object_name = db.Column(db.String(200), nullable=False, unique=True)
+    mimetype = db.Column(db.String(30), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    listing = db.relationship(
+        Listing,
+        backref=db.backref("photos", order_by="ListingPhoto.position", cascade="all, delete-orphan"),
+    )
 
 
 class Message(db.Model):

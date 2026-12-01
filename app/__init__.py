@@ -25,6 +25,10 @@ def create_app(config_class=Config):
         raise RuntimeError("SECRET_KEY is not set. Refusing to start with the public development key.")
     os.makedirs(app.instance_path, exist_ok=True)
 
+    from app.storage import init_storage
+
+    init_storage(app, on_cloud_run=ON_CLOUD_RUN)
+
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)

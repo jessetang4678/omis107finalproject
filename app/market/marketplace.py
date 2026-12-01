@@ -1,4 +1,4 @@
-from flask import Response, abort, flash, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import func, or_
 
@@ -8,6 +8,7 @@ from app.market import market_bp as bp
 from app.market.forms import MarketFilterForm, MessageForm, ReportForm
 from app.market.models import (
     Listing,
+    ListingPhoto,
     ListingStatus,
     Message,
     Report,
@@ -18,6 +19,7 @@ from app.market.models import (
 from app.market.order_models import Order, OrderStatus
 from app.market.permissions import role_required
 from app.models import Role, User
+from app.storage import StorageError, photos
 
 PER_PAGE = 12
 
@@ -92,14 +94,45 @@ def listing_detail(listing_id):
     )
 
 
-@bp.route("/listings/<int:listing_id>/image")
-@role_chosen_required
-def listing_image(listing_id):
-    listing = _get_visible_listing(listing_id)
-    resp = Response(listing.image_data, mimetype=listing.image_mimetype)
+def _image_response(data, mimetype):
+    resp = Response(data, mimetype=mimetype)
     resp.headers["Cache-Control"] = "private, max-age=3600"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+def _serve_photo(photo):
+    try:
+        data = photos().load(photo.object_name)
+    except StorageError as e:
+        current_app.logger.error("Couldn't load photo %s: %s", photo.id, e)
+        abort(404)
+    return _image_response(data, photo.mimetype)
+
+
+# The bucket is private: photos are only reachable through these routes, which
+# apply the same visibility rules as the listing page (removed listings stay hidden).
+
+@bp.route("/listings/<int:listing_id>/image")
+@role_chosen_required
+def listing_image(listing_id):
+    """The listing's cover photo: its first photo, or the old database photo."""
+    listing = _get_visible_listing(listing_id)
+    if listing.photos:
+        return _serve_photo(listing.photos[0])
+    if listing.image_data:
+        return _image_response(listing.image_data, listing.image_mimetype)
+    abort(404)
+
+
+@bp.route("/listings/<int:listing_id>/photos/<int:photo_id>")
+@role_chosen_required
+def listing_photo(listing_id, photo_id):
+    listing = _get_visible_listing(listing_id)
+    photo = db.get_or_404(ListingPhoto, photo_id)
+    if photo.listing_id != listing.id:
+        abort(404)
+    return _serve_photo(photo)
 
 
 # ---------- Seller profiles and reviews ----------

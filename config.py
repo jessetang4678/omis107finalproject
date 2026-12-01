@@ -51,6 +51,11 @@ class Config:
     # Neon closes idle connections; check each one before use.
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
+    # Listing photos go to this private Google Cloud Storage bucket. Locally,
+    # leave it unset to keep photos in instance/photos instead.
+    GCS_BUCKET = os.environ.get("GCS_BUCKET")
+    MAX_LISTING_PHOTOS = 5
+
     # AI search. The API key is read from ANTHROPIC_API_KEY by the anthropic library.
     AI_MODEL = "claude-opus-5-5"
     AI_SEARCHES_PER_HOUR = 10

@@ -1,5 +1,5 @@
 from flask_wtf import FlaskForm
-from flask_wtf.file import FileAllowed, FileField, FileRequired, FileSize
+from flask_wtf.file import FileAllowed, FileRequired, FileSize, MultipleFileField
 from wtforms import (
     BooleanField,
     DecimalField,
@@ -62,11 +62,11 @@ class ListingForm(FlaskForm):
         "Location", filters=[_strip], validators=[DataRequired(), Length(max=100)],
         description="City or neighborhood, for example San Jose, CA.",
     )
-    photo = FileField(
-        "Photo",
+    new_photos = MultipleFileField(
+        "Photos",
         validators=[
             FileAllowed(IMAGE_EXTENSIONS, "Photos must be JPG, PNG, or WebP."),
-            FileSize(max_size=MAX_IMAGE_BYTES, message="Photos must be 2 MB or smaller."),
+            FileSize(max_size=MAX_IMAGE_BYTES, message="Each photo must be 2 MB or smaller."),
         ],
     )
     submit = SubmitField("Save listing")
@@ -74,7 +74,7 @@ class ListingForm(FlaskForm):
     def __init__(self, *args, require_photo=True, **kwargs):
         super().__init__(*args, **kwargs)
         if require_photo:
-            self.photo.validators = [FileRequired("Add a photo of the item.")] + list(self.photo.validators)
+            self.new_photos.validators = [FileRequired("Add at least one photo of the item.")] + list(self.new_photos.validators)
 
 
 class MarketFilterForm(FlaskForm):

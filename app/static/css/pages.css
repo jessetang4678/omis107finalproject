@@ -71,6 +71,13 @@ select.input { background: #fff; }
 .admin-box { border-top: 1px solid #e3e5e8; padding-top: 1rem; }
 .thumb { max-width: 160px; border-radius: 6px; display: block; }
 
+.gallery { display: grid; gap: 0.5rem; align-content: start; }
+.photo-thumbs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.photo-thumbs img { width: 88px; height: 88px; object-fit: cover; border-radius: 6px; display: block; background: #eaeef2; }
+.photo-thumbs label { display: block; font-size: 0.85rem; margin-top: 0.25rem; }
+.photo-manage { border: 1px solid #e3e5e8; border-radius: 8px; padding: 0.75rem; }
+.photo-manage legend { padding: 0 0.25rem; font-weight: 600; }
+
 .profile-head { margin-bottom: 1.5rem; }
 .profile-head h1 { margin: 0; }
 .stars { color: #bf8700; letter-spacing: 0.05em; }

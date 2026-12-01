@@ -22,8 +22,9 @@ BAN_EXEMPT_ENDPOINTS = {"static", "auth.login", "auth.signup", "auth.logout"}
 
 def register_market(app):
     """Called once from create_app to plug these pages into the app."""
-    # Listing photos are capped at 2 MB; this rejects anything far larger before it's read.
-    app.config.setdefault("MAX_CONTENT_LENGTH", 3 * 1024 * 1024)
+    # Up to 5 listing photos of 2 MB each; this rejects anything far larger before it's read.
+    # (Cloud Run itself allows 32 MB per request.)
+    app.config.setdefault("MAX_CONTENT_LENGTH", 12 * 1024 * 1024)
 
     for bp in (settings_bp, market_bp, seller_bp, admin_bp):
         app.register_blueprint(bp)
@@ -62,7 +63,7 @@ def register_market(app):
 
     @app.errorhandler(413)
     def too_large(_):
-        return render_template("errors/error.html", code=413, message="That file is too large. Photos must be 2 MB or smaller."), 413
+        return render_template("errors/error.html", code=413, message="That upload is too large. Each photo must be 2 MB or smaller, up to 5 photos."), 413
 
     @app.cli.command("create-admin")
     @click.option("--username", default=lambda: os.environ.get("ADMIN_USERNAME"), help="Admin username, no spaces.")
@@ -86,3 +87,29 @@ def register_market(app):
         db.session.add(admin_user)
         db.session.commit()
         click.echo(f"Created admin '{username}'.")
+
+    @app.cli.command("move-photos-to-gcs")
+    @click.option("--clear-db-copies", is_flag=True,
+                  help="Also delete the database copy of each photo once it's in the bucket.")
+    def move_photos_to_gcs(clear_db_copies):
+        """Copy listing photos still stored in the database into photo storage.
+
+        Safe to run more than once: listings that already have stored photos are skipped.
+        """
+        from app import db
+        from app.market.models import Listing, ListingPhoto
+        from app.storage import new_object_name, photos
+
+        click.echo(f"Photo storage: {type(photos()).__name__} {app.config.get('GCS_BUCKET') or ''}".rstrip())
+        moved = cleared = 0
+        for listing in Listing.query.filter(Listing.image_data.isnot(None)).order_by(Listing.id):
+            if not listing.photos:
+                name = new_object_name("listings")
+                photos().save(name, listing.image_data, listing.image_mimetype)
+                listing.photos.append(ListingPhoto(object_name=name, mimetype=listing.image_mimetype, position=0))
+                moved += 1
+            if clear_db_copies:
+                listing.image_data = listing.image_mimetype = None
+                cleared += 1
+            db.session.commit()  # one listing at a time, so a failure part way keeps what's done
+        click.echo(f"Moved {moved} photo(s) into storage." + (f" Cleared {cleared} database copies." if clear_db_copies else ""))
