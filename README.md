@@ -146,18 +146,23 @@ Browser ──HTTPS──▶ Google Cloud Run ──▶ gunicorn ──▶ Flask
 ```
 run.py                  entry point (gunicorn runs run:app)
 config.py               settings, read from environment variables / .env
-app/__init__.py         app factory: database, migrations, login, CSRF, blueprints
-app/models.py           User model and roles
+app/__init__.py         app factory: database, migrations, login, CSRF, blueprints, security headers
+app/models.py           User model, roles, session tokens, failed logins
+app/ai.py               Claude API call for AI search (structured JSON output)
 app/decorators.py       @role_chosen_required: login + chosen role
-app/auth/               sign up, log in, log out, role picker
+app/auth/               sign up, log in (with lockout), log out, role picker
 app/main/               index redirect
 app/market/
   __init__.py           ban enforcement, warning banner, error pages, create-admin command
   models.py             listings, messages, reviews, reports, moderation tables
   permissions.py        @role_required("seller") / ("admin")
   forms.py              all form validation
-  marketplace.py        search, listings, seller profiles, reviews, messages, reports
-  seller.py             seller portal: create / edit / sell / delete listings
+  marketplace.py        search, listings, seller profiles, messages, reports
+  orders.py             checkout, offers, order status changes, order history, sales, reviews
+  order_models.py       orders table and statuses
+  ai_search.py          AI search page, candidate listings, hourly limit
+  ai_models.py          AI search log (also the hourly limit)
+  seller.py             seller portal: create / edit / delete listings
   admin.py              admin portal: reports, user moderation, notes
   settings.py           display name and password
 app/templates/          Jinja templates
@@ -197,9 +202,9 @@ tests/                  pytest suite
 | Table | Holds | Owner |
 |---|---|---|
 | `users` | Username (unique, case-insensitive), display name, password hash, role | The user |
-| `listings` | Item details, photo, status (active / sold / removed) | The seller |
+| `listings` | Item details, photo, status (active / pending / sold / removed) | The seller |
 | `messages` | One message; a conversation is a listing plus a buyer | Buyer and seller of that conversation |
-| `reviews` | Rating and text, one per buyer per seller, status (active / removed) | The buyer who wrote it |
+| `reviews` | Rating and text, one per completed order, status (active / removed) | The buyer who wrote it |
 | `reports` | Reporter, reported user, optional listing or review, reason, status | The reporter; handled by admins |
 | `moderation_actions` | Warnings, bans, unbans, with expiry and admin | Admins |
 | `moderation_notes` | Private admin notes on a user | Admins |
@@ -312,8 +317,21 @@ accounts:
 
 ### Manual tests on the live site
 
-_To be completed: workflows run on the deployed site with separate buyer, seller,
-and admin accounts, including confirming data is still there after a redeploy._
+We ran these on the deployed Cloud Run site, each team member logged in with a
+different account in a separate browser.
+
+| Workflow | Accounts | Result |
+|---|---|---|
+| Buy now: buyer checks out, seller marks shipped, buyer confirms delivery; the order shows the right status on both sides | Buyer + seller | Passed |
+| Admin warns a user; the warning banner appears for that user | Admin + buyer/seller | Passed |
+| Admin bans a user, who is logged out and can't log back in; admin lifts the ban and the user can log in again | Admin + buyer/seller | Passed |
+| AI search returns relevant listings with a reason for each | Buyer | Passed |
+| Listings created before a redeploy are still there afterwards (checked after each redeploy) | Any | Passed |
+| After the security deploy, existing sessions are logged out once and logging back in works | All | Passed |
+| Five wrong passwords on a test account, then the right one: "Too many failed attempts" | Test account | Passed |
+| Delete listing asks "Are you sure?" before deleting | Seller | Passed |
+| A buyer opening `/seller/` or `/admin/` gets "You don't have access" | Buyer | Passed |
+| Admin changes their password in Settings | Admin | Passed |
 
 ## Security review
 
@@ -364,4 +382,23 @@ one after deploying.
 
 ## Contributions
 
-_To be completed by each team member._
+We reviewed each other's pull requests on GitHub. On the orders and security
+pull requests, line comments led to fix commits before merging.
+
+**Jesse Tang**
+- App foundation: sign up, login, choosing buyer or seller.
+- Deployment: Cloud Run, Neon development and production databases,
+  Flask-Migrate migrations, Secret Manager for the secret key, database URL,
+  and Claude API key.
+- AI search with Claude, including the hourly limit and its tests.
+- README rewrite.
+- AI-assisted security review: the seven fixes, their tests, and the redeploy.
+
+**Shreya Cherukupalli**
+- Marketplace browsing and filters, messaging, seller portal, admin portal
+  (reports, warnings, bans, notes), and settings.
+- Checkout, offers, order status flow, order history, and sales page, with
+  their tests and documentation.
+- Fix after review: friendly message instead of a 409 page for stale order
+  actions.
+- Review of the security PR, which led to cleaning up old failed-login rows.
